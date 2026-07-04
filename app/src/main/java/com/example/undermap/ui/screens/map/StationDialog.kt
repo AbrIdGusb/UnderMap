@@ -2,6 +2,10 @@ package com.example.undermap.ui.screens.map
 
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.EaseInOutCubic
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -23,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,13 +40,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -115,8 +116,27 @@ fun StationDialog(
                 val pagerState = rememberPagerState(initialPage = initialPage) { stations.size }
 
                 // синхронизируем активную станцию во viewModel с текущей страницей
-                LaunchedEffect(pagerState.currentPage) {
-                    viewModel.setActiveStation(stations[pagerState.currentPage]!!.id)
+                LaunchedEffect(Unit) {
+                    snapshotFlow { pagerState.isScrollInProgress }
+                        .collect { scrolling ->
+                            if (!scrolling) {
+                                viewModel.setActiveStation(
+                                    stations[pagerState.currentPage]!!.id
+                                )
+                            }
+                        }
+                }
+
+                val activeStationId = popupData.activeStation?.id
+
+                LaunchedEffect(activeStationId) {
+                    val targetPage = stations
+                        ?.indexOfFirst { it?.id == activeStationId }
+                        ?: return@LaunchedEffect
+
+                    if (targetPage != pagerState.currentPage) {
+                        pagerState.animateScrollToPage(targetPage)
+                    }
                 }
 
                 val sidePadding = 0.dp   // те же отступы, что были у одиночной карточки
@@ -133,7 +153,10 @@ fun StationDialog(
                     key = { page -> stations[page]?.id ?: page },
                     flingBehavior = PagerDefaults.flingBehavior(
                         state = pagerState,
-                        snapAnimationSpec = tween(durationMillis = 400)
+                        snapAnimationSpec = tween(
+                            durationMillis = 150,
+                            easing = EaseOut
+                        )
                     )
                 ) { page ->
                     val isActive = page == pagerState.currentPage
@@ -158,8 +181,6 @@ private fun StationCard(
     maxPanelWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
-    // кэшируем данные линии (цвет, название) на станцию - без remember этот lookup
-    // выполнялся бы заново на каждую рекомпозицию карточки (её дёргает пейджер на каждый кадр свайпа)
     val lineNumber = station?.lineNumber
     val lineData = remember(lineNumber) {
         val line = MapGraphCache.mapGraph.lines.get(lineNumber)
@@ -180,8 +201,11 @@ private fun StationCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(10.dp, RoundedCornerShape(14.dp))
-                    .clip(RoundedCornerShape(14.dp))
+                    .graphicsLayer {
+                        shadowElevation = 10.dp.toPx()
+                        shape = RoundedCornerShape(14.dp)
+                        clip = true
+                    }
                     .background(AppColors.current.shallowBackColor)
                     .height(128.dp)
                     .padding(16.dp, 16.dp, 16.dp, 8.dp),
@@ -256,8 +280,11 @@ private fun StationCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .shadow(10.dp, RoundedCornerShape(14.dp))
-                    .clip(RoundedCornerShape(14.dp))
+                    .graphicsLayer {
+                        shadowElevation = 10.dp.toPx()
+                        shape = RoundedCornerShape(14.dp)
+                        clip = true
+                    }
                     .background(AppColors.current.shallowBackColor)
                     .height(128.dp)
                     .padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 16.dp),

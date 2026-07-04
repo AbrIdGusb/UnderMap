@@ -73,7 +73,7 @@ class MapViewModel : ViewModel() {
         _currentStation.value = CurrentStation(tappedStation?.id ?: -1, true)
         if (tappedStation != null) {
             Log.d("tap", "tapped station: ${tappedStation.label.text} ${tappedStation.transitGroup}")
-            val stations = if (_popupData.value.stations == null || tappedStation.transitGroup == 0) {
+            val stations = if (tappedStation.transitGroup == null || tappedStation.transitGroup == 0) {
                 listOf(tappedStation)
             } else {
                 MapGraphCache.mapGraph.transitGroups[tappedStation.transitGroup]!!.stations

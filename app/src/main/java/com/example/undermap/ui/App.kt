@@ -35,7 +35,7 @@ fun App(context: Context) {
             ) {
                 MetroMapScreen(MapGraphCache.mapGraph)
                 BottomBarView()
-                //StationDialog(MapGraphCache.mapGraph.stations.get(20), onDismiss = {})
+                StationDialog(onDismiss = {})
                 TopButtonsView()
             }
 

@@ -1,12 +1,18 @@
 package com.example.undermap.ui.screens.map
 
+import android.annotation.SuppressLint
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,33 +22,72 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.undermap.ui.models.MapGraphCache
 import com.example.undermap.ui.models.MapStation
 import com.example.undermap.ui.theme.AppColors
+import com.example.undermap.ui.viewmodels.MapViewModel
+import com.example.undermap.R
 
+// вынесено на уровень файла: раньше пересоздавалось при каждом вызове NextTrainTimeView
+// (вызывается дважды на карточку x N карточек в пейджере - лишние аллокации на каждый кадр свайпа)
+private val DIRECTION_MAP: Map<String, Pair<Int, String>> = mapOf(
+    "S" to Pair(R.drawable.ic_arrow_down, "Southbound"),
+    "N" to Pair(R.drawable.ic_arrow_up, "Northbound"),
+    "E" to Pair(R.drawable.ic_arrow_left, "Eastbound"),
+    "W" to Pair(R.drawable.ic_arrow_right, "Westbound")
+)
+
+@OptIn(ExperimentalFoundationApi::class)
+@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
-fun StationDialog(station: MapStation?, onDismiss: () -> Unit) {
+fun StationDialog(
+    viewModel: MapViewModel = viewModel(),
+    onDismiss: () -> Unit,
+) {
+    val popupData = viewModel.popupData.value
+    val isShown = popupData.isActive
+    val stations = popupData.stations
+    val numStations = popupData.numStations
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    AnimatedVisibility(
+        visible = isShown,
+        enter = slideInVertically(
+            initialOffsetY = { fullHeight -> fullHeight },
+            animationSpec = tween(durationMillis = 600)
+        ),
+        exit = slideOutVertically(
+            targetOffsetY = { fullHeight -> fullHeight },
+            animationSpec = tween(durationMillis = 600)
+        )
     ) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
@@ -50,104 +95,211 @@ fun StationDialog(station: MapStation?, onDismiss: () -> Unit) {
         ) {
             val maxPanelWidth = maxHeight / 2
 
-            Card(
+            if (numStations <= 1) {
+                // старое поведение - одна карточка, без пейджера
+                StationCard(
+                    station = popupData.activeStation,
+                    viewModel = viewModel,
+                    maxPanelWidth = maxPanelWidth,
+                    modifier = Modifier
+                        .padding(horizontal = 21.dp, vertical = 21.dp)
+                        .fillMaxWidth()
+                        .height(264.dp)
+                )
+            } else {
+                // несколько станций - горизонтальный пейджер с выглядывающими соседями
+                val initialPage = stations!!
+                    .indexOf(popupData.activeStation)
+                    .coerceAtLeast(0)
+
+                val pagerState = rememberPagerState(initialPage = initialPage) { stations.size }
+
+                // синхронизируем активную станцию во viewModel с текущей страницей
+                LaunchedEffect(pagerState.currentPage) {
+                    viewModel.setActiveStation(stations[pagerState.currentPage]!!.id)
+                }
+
+                val sidePadding = 0.dp   // те же отступы, что были у одиночной карточки
+                val peekWidth = 21.dp     // насколько соседняя карточка торчит из-за края экрана
+                val pageSpacing = 12.dp
+
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 21.dp),
+                    contentPadding = PaddingValues(horizontal = sidePadding + peekWidth),
+                    pageSpacing = pageSpacing,
+                    key = { page -> stations[page]?.id ?: page },
+                    flingBehavior = PagerDefaults.flingBehavior(
+                        state = pagerState,
+                        snapAnimationSpec = tween(durationMillis = 400)
+                    )
+                ) { page ->
+                    val isActive = page == pagerState.currentPage
+                    StationCard(
+                        station = stations[page],
+                        viewModel = viewModel,
+                        maxPanelWidth = maxPanelWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(264.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StationCard(
+    station: MapStation?,
+    viewModel: MapViewModel,
+    maxPanelWidth: Dp,
+    modifier: Modifier = Modifier,
+) {
+    // кэшируем данные линии (цвет, название) на станцию - без remember этот lookup
+    // выполнялся бы заново на каждую рекомпозицию карточки (её дёргает пейджер на каждый кадр свайпа)
+    val lineNumber = station?.lineNumber
+    val lineData = remember(lineNumber) {
+        val line = MapGraphCache.mapGraph.lines.get(lineNumber)
+        Pair(line?.color ?: Color.Unspecified, line?.name ?: "")
+    }
+    val (lineColor, lineName) = lineData
+
+    val labelText = remember(station) { station?.label?.text ?: "stat" }
+
+    Card(
+        modifier = modifier.widthIn(max = maxPanelWidth),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = AppColors.current.deepBackColor),
+        border = BorderStroke(0.5.dp, AppColors.current.accentColor)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+
+            Column(
                 modifier = Modifier
-                    .padding(horizontal = 21.dp, vertical = 21.dp)
-                    .widthIn(max = maxPanelWidth)
                     .fillMaxWidth()
-                    .height(260.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = AppColors.current.deepBackColor),
-                border = BorderStroke(1.dp, AppColors.current.accentColor)
+                    .shadow(10.dp, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(AppColors.current.shallowBackColor)
+                    .height(128.dp)
+                    .padding(16.dp, 16.dp, 16.dp, 8.dp),
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-
-                    Column(
+                Text(
+                    text = labelText,
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    color = AppColors.current.textLightColor)
+                Row(
+                    modifier = Modifier.padding(3.dp, 6.dp, 3.dp, 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .shadow(10.dp, RectangleShape)
-                            .background(AppColors.current.shallowBackColor)
-                            .padding(16.dp, 16.dp, 16.dp, 8.dp),
-                    ) {
-                        Text(text = station?.label?.text ?: "stat", color = AppColors.current.textLightColor)
-                        Text(text = station?.lineNumber.toString(), color = AppColors.current.textWarmColor)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp)
-                        ) {
-                            Button(
-                                onClick = { /*TODO*/ },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp),
-                                shape = RoundedCornerShape(9.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = AppColors.current.textLightColor,
-                                    contentColor = AppColors.current.textDarkColor
+                            .size(12.dp)
+                            .drawBehind {
+                                drawCircle(
+                                    color = lineColor,
+                                    radius = 7.dp.toPx(),
+                                    style = Stroke(width = 3.dp.toPx())
                                 )
-                            ) {
-                                Text("From Here")
                             }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Button(
-                                onClick = { /*TODO*/ },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp),
-                                shape = RoundedCornerShape(9.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = AppColors.current.textLightColor,
-                                    contentColor = AppColors.current.textDarkColor
-                                )
-                            ) {
-                                Text("To Here")
-                            }
-                        }
-                    }
+                    )
 
-                    Spacer(modifier = Modifier.height(9.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
 
-                    Column(
+                    Text(
+                        text = lineName,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = AppColors.current.textWarmColor
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                ) {
+                    Button(
+                        onClick = { /*TODO*/ },
                         modifier = Modifier
-                            .fillMaxWidth()
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .shadow(10.dp, RectangleShape)
-                            .background(AppColors.current.shallowBackColor)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.Bottom
+                            .height(46.dp),
+                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppColors.current.textLightColor,
+                            contentColor = AppColors.current.textDarkColor
+                        )
                     ) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) { } // south
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(34.dp)
-                                    .background(AppColors.current.accentColor)
-                            ) // divider
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) { } // north
-                        }
-                        Button(
-                            onClick = { /*TODO*/ },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 16.dp)
-                                .height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AppColors.current.deepBackColor,
-                                contentColor = AppColors.current.textLightColor
-                            )
-                        ) {
-                            Text(text = "STATION INFO",)
-                        }
+                        Text(text = "From Here", fontSize = 12.sp, fontWeight = MaterialTheme.typography.bodyMedium.fontWeight)
                     }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Button(
+                        onClick = { /*TODO*/ },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
+                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppColors.current.textLightColor,
+                            contentColor = AppColors.current.textDarkColor
+                        )
+                    ) {
+                        Text(text = "To Here", fontSize = 12.sp, fontWeight = MaterialTheme.typography.bodyMedium.fontWeight)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .shadow(10.dp, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(AppColors.current.shallowBackColor)
+                    .height(128.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.height(40.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        NextTrainTimeView(station, true)
+                    } // south
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .width(1.dp)
+                            .height(24.dp)
+                            .background(AppColors.current.accentColor)
+                    ) // divider
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        NextTrainTimeView(station, false)
+                    } // north
+                }
+                Button(
+                    onClick = { /*TODO*/ },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.current.deepBackColor,
+                        contentColor = AppColors.current.textLightColor
+                    )
+                ) {
+                    Text(text = "STATION INFO",)
                 }
             }
         }
@@ -156,5 +308,47 @@ fun StationDialog(station: MapStation?, onDismiss: () -> Unit) {
 
 @Composable
 fun NextTrainTimeView(station: MapStation?, dir: Boolean) {
-    Column { }
+
+    // кэшируем результат подстановки dirKey -> (иконка, подпись), чтобы не пересчитывать
+    // и не переиндексировать DIRECTION_MAP на каждую рекомпозицию (пейджер триггерит их часто)
+    val dirEntry = remember(station, dir) {
+        val dirKey = if (dir) station?.directions?.first ?: "N" else station?.directions?.second ?: "N"
+        if (dirKey == "O") null else DIRECTION_MAP[dirKey]
+    }
+
+    if (dirEntry == null) {
+        return
+    }
+    val (iconRes, label) = dirEntry
+
+    Column (
+        modifier = Modifier.padding(0.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ){
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ){
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = AppColors.current.textLightColor
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                color = AppColors.current.textLightColor,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+            )
+        }
+        Row(modifier = Modifier.padding(0.dp)){
+            Text(
+                text = "3 min",
+                color = AppColors.current.textWarmColor,
+                fontSize = 16.sp,
+                lineHeight = 20.sp
+            )
+        }
+    }
 }

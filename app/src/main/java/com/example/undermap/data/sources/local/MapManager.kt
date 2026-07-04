@@ -46,16 +46,18 @@ class MapManager(private val context: Context) {
         val connections = getConnections(db, stations)
 
         val lines = mutableListOf<LineDTO>()
-        db.rawQuery("SELECT number, color FROM lines", null).use { cursor ->
+        db.rawQuery("SELECT number, color, name FROM lines", null).use { cursor ->
             while (cursor.moveToNext()) {
                 val number = cursor.getInt(0)
                 val color  = cursor.getString(1)
+                val name   = cursor.getString(2)
                 lines.add(
                     LineDTO(
                         number      = number,
                         color       = color,
+                        name        = name,
                         stations    = stations.filter { it.lineNumber == number },
-                        connections = connections.filter { it.lineNumber == number }
+                        connections = connections.filter { it.lineNumber == number },
                     )
                 )
             }
@@ -73,7 +75,7 @@ class MapManager(private val context: Context) {
                 s.id, s.name, s.x, s.y, s.codeL, s.codeR, lineNumber, transitGroup,
                 sh.color AS transitLineNumber, g.x AS shaderX, g.y AS shaderY,
                 l.text  AS labelText,  l.x AS labelX,   l.y AS labelY,
-                h.x1, h.y1, h.x2, h.y2
+                h.x1, h.y1, h.x2, h.y2, s.directionL, s.directionR
             FROM stops s
             LEFT JOIN shaders  sh ON sh.id = s.id
             LEFT JOIN labels    l ON l.id  = s.id
@@ -105,7 +107,8 @@ class MapManager(private val context: Context) {
                         ),
                         codeL = cursor.getString(cursor.getColumnIndexOrThrow("codeL")),
                         codeR = cursor.getString(cursor.getColumnIndexOrThrow("codeR")),
-                        transitGroup = cursor.getInt(cursor.getColumnIndexOrThrow("transitGroup"))
+                        transitGroup = cursor.getInt(cursor.getColumnIndexOrThrow("transitGroup")),
+                        directions = Pair(cursor.getString(cursor.getColumnIndexOrThrow("directionL")), cursor.getString(cursor.getColumnIndexOrThrow("directionR")))
                     )
                 )
             }

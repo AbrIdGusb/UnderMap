@@ -1,5 +1,10 @@
 package com.example.undermap.ui.screens.map
 
+import android.annotation.SuppressLint
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,76 +34,90 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.undermap.ui.theme.AppColors
 import com.example.undermap.ui.viewmodels.MapViewModel
 
+@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 fun BottomBarView(
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = viewModel()
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val maxPanelWidth = maxHeight / 2
+    val isShown = !viewModel.popupData.value.isActive
+    AnimatedVisibility(
+        visible = isShown,
+        enter = slideInVertically(
+            initialOffsetY = { fullHeight -> fullHeight },
+            animationSpec = tween(durationMillis = 600)
+        ),
+        exit = slideOutVertically(
+            targetOffsetY = { fullHeight -> fullHeight },
+            animationSpec = tween(durationMillis = 600)
+        )
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val maxPanelWidth = maxHeight / 2
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 21.dp, vertical = 21.dp)
-                .widthIn(max = maxPanelWidth)
-                .fillMaxWidth()
-                .height(46.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .shadow(10.dp, RoundedCornerShape(7.dp))
-                .background(AppColors.current.shallowBackColor)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 21.dp, vertical = 21.dp)
+                    .widthIn(max = maxPanelWidth)
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .shadow(10.dp, RoundedCornerShape(7.dp))
+                    .background(AppColors.current.shallowBackColor)
             ) {
-                // Первая кнопка
-                Button(
-                    onClick = { },
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .weight(1f)
-                        .padding(3.5.dp, 3.5.dp, 2.dp, 3.5.dp),
-                    shape = RoundedCornerShape(9.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AppColors.current.deepBackColor,
-                        contentColor = AppColors.current.textColdColor
-                    )
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.CenterStart // Выравнивание по левому краю по центру высоты
-                    ) {
-                        Text(
-                            text = "From",
-                            modifier = Modifier.padding(start = 0.dp) // Небольшой отступ от самого края кнопки
+                    // Первая кнопка
+                    Button(
+                        onClick = { },
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .weight(1f)
+                            .padding(3.5.dp, 3.5.dp, 2.dp, 3.5.dp),
+                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppColors.current.deepBackColor,
+                            contentColor = AppColors.current.textColdColor
                         )
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.CenterStart // Выравнивание по левому краю по центру высоты
+                        ) {
+                            Text(
+                                text = "From",
+                                modifier = Modifier.padding(start = 0.dp) // Небольшой отступ от самого края кнопки
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = { },
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .weight(1f)
+                            .padding(2.dp, 3.5.dp, 3.5.dp, 3.5.dp),
+                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppColors.current.deepBackColor,
+                            contentColor = AppColors.current.textColdColor
+                        )
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.CenterStart // Выравнивание по левому краю по центру высоты
+                        ) {
+                            Text(
+                                text = "To",
+                                modifier = Modifier.padding(start = 2.dp) // Небольшой отступ от самого края кнопки
+                            )
+                        }
                     }
                 }
-                Button(
-                    onClick = {  },
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .weight(1f)
-                        .padding(2.dp, 3.5.dp, 3.5.dp, 3.5.dp),
-                    shape = RoundedCornerShape(9.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AppColors.current.deepBackColor,
-                        contentColor = AppColors.current.textColdColor
-                    )
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.CenterStart // Выравнивание по левому краю по центру высоты
-                    ) {
-                        Text(
-                            text = "To",
-                            modifier = Modifier.padding(start = 2.dp) // Небольшой отступ от самого края кнопки
-                        )
-                    }
-                }
-            }
 
+            }
         }
     }
 }

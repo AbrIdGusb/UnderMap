@@ -49,7 +49,8 @@ class GraphMapper {
                 alertType = -1,
                 hitbox = MapHitbox(node.touchZone.x1, node.touchZone.y1, node.touchZone.x2, node.touchZone.y2),
                 label = MapLabel(node.label.text, node.label.x, node.label.y),
-                transitGroup = node.transitGroup
+                transitGroup = node.transitGroup,
+                directions = Pair(node.directions.first, node.directions.second)
             )
         }
 
@@ -66,7 +67,8 @@ class GraphMapper {
         val mapLines = lines.associate { line ->
             line.number to MapLine(
                 number = line.number,
-                color = Color(line.color.toColorInt())
+                color = Color(line.color.toColorInt()),
+                name = line.name
             )
         }
 

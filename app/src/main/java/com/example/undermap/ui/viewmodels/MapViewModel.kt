@@ -60,7 +60,7 @@ class MapViewModel : ViewModel() {
         
     }
 
-    fun handleTap(x: Float, y: Float) : MapStation?{
+    fun handleTap(x: Float, y: Float) {
         var tappedStation: MapStation? = null;
         for (s in MapGraphCache.mapGraph.stations.values) {
             if (x - s.x in s.hitbox.x1..s.hitbox.x2
@@ -71,8 +71,25 @@ class MapViewModel : ViewModel() {
         }
         Log.i("tap", tappedStation?.label?.text.toString())
         _currentStation.value = CurrentStation(tappedStation?.id ?: -1, true)
+        if (tappedStation != null) {
+            Log.d("tap", "tapped station: ${tappedStation.label.text} ${tappedStation.transitGroup}")
+            val stations = if (_popupData.value.stations == null || tappedStation.transitGroup == 0) {
+                listOf(tappedStation)
+            } else {
+                MapGraphCache.mapGraph.transitGroups[tappedStation.transitGroup]!!.stations
+                    .mapNotNull { stationId -> MapGraphCache.mapGraph.stations[stationId] }
+            }
+            _popupData.value = PopupData(true, stations.size, stations, tappedStation)
+        }
+        else{
+            _popupData.value = PopupData(false, _popupData.value.numStations, _popupData.value.stations, _popupData.value.activeStation)
+        }
         Log.i("tap", "current station: ${currentStation.value.id}")
-        return tappedStation
     }
 
+    fun setActiveStation(id: Int){
+        _currentStation.value = CurrentStation(id, true)
+        val newActiveStation = MapGraphCache.mapGraph.stations[id]
+        _popupData.value = PopupData(true, _popupData.value.numStations, _popupData.value.stations, newActiveStation)
+    }
 }

@@ -26,7 +26,8 @@ data class StationDTO(
     val touchZone: TouchZone,
     val codeL: String,
     val codeR: String,
-    val transitGroup: Int? = null
+    val transitGroup: Int? = null,
+    val directions : Pair<String, String>
 )
 
 data class ConnectionDTO (
@@ -42,6 +43,7 @@ data class ConnectionDTO (
 data class LineDTO(
     val number: Int,
     val color: String,
+    val name: String,
     val stations: List<StationDTO>,
     val connections: List<ConnectionDTO>
 )

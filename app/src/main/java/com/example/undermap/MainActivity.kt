@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         GraphCache.load(this)
         MapGraphCache.load(this)
+
         window.attributes.preferredRefreshRate = 120f
 
         enableEdgeToEdge()

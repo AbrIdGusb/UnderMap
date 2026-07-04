@@ -26,7 +26,8 @@ data class MapStation(
     val transitGroup: Int? = null,
     var alertType: Int,
     val label: MapLabel,
-    val hitbox: MapHitbox
+    val hitbox: MapHitbox,
+    val directions: Pair<String, String>,
 )
 
 data class MapTransitGroup(
@@ -38,7 +39,7 @@ data class MapTransitGroup(
     val stations: List<Int>,
     val lines: List<Int>,
     val label: MapLabel,
-    val hitbox: MapHitbox
+    val hitbox: MapHitbox,
 )
 
 data class MapConnection(
@@ -52,7 +53,8 @@ data class MapConnection(
 
 data class MapLine(
     val number: Int,
-    val color: Color
+    val color: Color,
+    val name: String
 )
 
 data class MapGraph(

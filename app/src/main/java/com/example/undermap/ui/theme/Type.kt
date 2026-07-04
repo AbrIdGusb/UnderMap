@@ -25,7 +25,7 @@ val Typography = Typography(
     labelMedium = TextStyle(
         fontFamily = RobotoFamily,
         fontWeight = FontWeight.W500,
-        fontSize = 7.2.sp,
+        fontSize = 5.2.sp,
         lineHeight = 24.sp,
     ),
     bodyMedium = TextStyle(

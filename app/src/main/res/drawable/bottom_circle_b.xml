@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="18.0"
+    android:viewportHeight="18.0">
+
+    <!-- Кольцо (Толщина стенки ровно 0.5) -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M9,2C5.134,2,2,5.134,2,9c0,3.866,3.134,7,7,7s7,-3.134,7,-7C16,5.134,12.866,2,9,2zm0,13.5c-3.59,0,-6.5,-2.91,-6.5,-6.5S5.41,2.5,9,2.5s6.5,2.91,6.5,6.5S12.59,15.5,9,15.5z"/>
+
+    <!-- Буква B (Контурная, смещена на +0.3 от исходной, с круглыми краями) -->
+    <path
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="0.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M7.5,6.4 L7.5,11.5
+                          M7.5,6.4 L9.5,6.4 A1.27,1.27 0 0,1 10.7,7.67 L10.7,7.73 A1.27,1.27 0 0,1 9.5,9 L7.5,9
+                          M7.5,9 L9.7,9 A1.25,1.25 0 0,1 10.95,10.25 L10.95,10.25 A1.25,1.25 0 0,1 9.7,11.5 L7.5,11.5" />
+</vector>

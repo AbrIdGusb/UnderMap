@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="18.0"
+    android:viewportHeight="18.0">
+
+    <!-- Кольцо (Толщина стенки ровно 0.5) -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M9,2C5.134,2,2,5.134,2,9c0,3.866,3.134,7,7,7s7,-3.134,7,-7C16,5.134,12.866,2,9,2zm0,13.5c-3.59,0,-6.5,-2.91,-6.5,-6.5S5.41,2.5,9,2.5s6.5,2.91,6.5,6.5S12.59,15.5,9,15.5z"/>
+
+    <!-- Буква А (Контурная, масштаб 0.8 от предыдущей, с круглыми краями) -->
+    <path
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="0.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M9,6.4 L7,11.5 M9,6.4 L11,11.5 M7.7,9.8 L10.3,9.8" />
+</vector>

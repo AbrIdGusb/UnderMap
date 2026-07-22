@@ -1,6 +1,18 @@
 package com.example.undermap.ui.models
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextLayoutResult
+
+data class LineIcon(
+    val number: Int,
+    val path: Path,
+    val brush: SolidColor,
+    val textLayout: TextLayoutResult,
+    val textOffset: Offset
+)
 
 data class MapLabel(
     val text: String,

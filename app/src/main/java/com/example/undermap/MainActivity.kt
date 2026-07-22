@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import com.example.undermap.domain.models.GraphCache
 import com.example.undermap.ui.App
+import com.example.undermap.ui.models.MapDecorationCache
+import com.example.undermap.ui.models.MapDecorationDataCache
 import com.example.undermap.ui.models.MapGraphCache
 
 class MainActivity : ComponentActivity() {
@@ -18,6 +20,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         GraphCache.load(this)
         MapGraphCache.load(this)
+        MapDecorationDataCache.load(this)
 
         window.attributes.preferredRefreshRate = 120f
 

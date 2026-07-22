@@ -19,6 +19,11 @@ val VarelaFamily = FontFamily(
     Font(R.font.varela, FontWeight.Normal),
 )
 
+val ArimoFamily = FontFamily(
+    Font(R.font.arimo_variable, FontWeight.Normal),
+)
+
+
 
 
 val Typography = Typography(
@@ -40,4 +45,16 @@ val Typography = Typography(
         fontSize = 7.5.sp,
         lineHeight = 24.sp,
     ),
+    headlineMedium = TextStyle(
+        fontFamily = ArimoFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 5.6.sp,
+        lineHeight = 10.sp,
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = ArimoFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 12.sp,
+    )
 )

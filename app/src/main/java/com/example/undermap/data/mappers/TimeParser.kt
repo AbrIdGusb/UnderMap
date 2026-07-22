@@ -1,5 +1,6 @@
 package com.example.undermap.data.mappers
 
+import android.util.Log
 import kotlin.collections.map
 import org.json.JSONArray
 
@@ -7,12 +8,17 @@ import org.json.JSONArray
 class TimeParser {
 
     fun parseNextTrains(json: String): Int {
-        val jsonArray = JSONArray(json)
-        val firstObject = jsonArray.getJSONObject(0)
-        val nextTrainsString = firstObject.getString("nextTrains")
+        return try {
+            val jsonArray = JSONArray(json)
+            val firstObject = jsonArray.getJSONObject(0)
+            val nextTrainsString = firstObject.getString("nextTrains")
 
-        return nextTrainsString
-            .split(",")
-            .map { it.trim().toInt() }[0]
+            nextTrainsString
+                .split(",")
+                .map { it.trim().toInt() }[0]
+        } catch (e: Exception) {
+            Log.e("TimeParser", "Failed to parse next trains: $json", e)
+            -1
+        }
     }
 }

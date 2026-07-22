@@ -1,5 +1,9 @@
 package com.example.undermap.ui.screens.map
 
+import android.annotation.SuppressLint
+import android.graphics.BitmapFactory
+import android.graphics.RuntimeShader
+import android.os.Build
 import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -24,12 +28,15 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEvent
@@ -41,24 +48,61 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import com.example.undermap.ui.models.MapGraph
 import com.example.undermap.ui.viewmodels.MapViewModel
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.undermap.ui.models.LineIcon
+import com.example.undermap.ui.models.MapConnection
+import com.example.undermap.ui.models.MapStation
+import com.example.undermap.ui.models.MapTransitGroup
 import com.example.undermap.ui.theme.AppColors
+import com.example.undermap.ui.models.MapDecor
+import com.example.undermap.ui.models.MapDecorationCache
+import kotlin.collections.associate
+import androidx.compose.ui.res.imageResource
+import com.example.undermap.ui.models.GradientBorderData
+import com.example.undermap.ui.models.GRADIENT_BORDER_SHADER
 
+@SuppressLint("LocalContextResourcesRead")
 @Composable
-fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
+fun MetroMapScreen(
+    graph: MapGraph,
+    decor: MapDecor,
+    viewModel: MapViewModel = viewModel()
+) {
 
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelMedium
     val bubbleStyle = MaterialTheme.typography.titleMedium
+    val lineIconStyle = MaterialTheme.typography.headlineMedium
 
     val backgroundColor: Color = AppColors.current.bkgColor
     val stationTextColor: Color = AppColors.current.textLightColor
 
     var scale by remember { mutableFloatStateOf(1f) }
     val contentSizePx = remember {Size(2050f, 3620f)}
+
+    val decorCache = remember(decor, backgroundColor) { MapDecorationCache(decor, backgroundColor) }
+
+    val context = LocalContext.current
+
+    val bordersShader = remember { RuntimeShader(GRADIENT_BORDER_SHADER) }
+    val bordersLakeShader = remember { RuntimeShader(GRADIENT_BORDER_SHADER) }
+
+    val sightIcons = remember(decor.sights) {
+        decor.sights.mapNotNull { sight ->
+            val bitmap = try {
+                BitmapFactory.decodeResource(context.resources, sight.path)
+            } catch (e: Exception) {
+                null
+            }
+            bitmap?.let { sight.id to it.asImageBitmap() }
+        }.toMap()
+    }
 
     val haptic = LocalHapticFeedback.current
 
@@ -132,11 +176,50 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
         }
     }
 
+    val lineIconPositions = remember {
+        mapOf(
+            1 to listOf(Offset(115f, -1000f), Offset(-725f, -1320f)),
+            2 to listOf(Offset(-935f, 520f), Offset(712f, -453f)),
+            //3 to listOf(Offset(0f, 0f), Offset(0f, 0f)),
+            4 to listOf(Offset(345f, -1000f)),
+            5 to listOf(Offset(-650f, -160f), Offset(567.5f, -737.5f)),
+            6 to listOf(Offset(-850f, -110f), Offset(-602f, -967f))
+        )
+    }
+
+    val lineIcons = remember(graph.lines, lineIconStyle) {
+        val r = 11.3f
+
+        (1..6).map { lineNumber ->
+            val color = graph.lines[lineNumber]?.color ?: Color.Gray
+
+            val textLayout = textMeasurer.measure(
+                text = lineNumber.toString(),
+                style = lineIconStyle
+            )
+
+            LineIcon(
+                number = lineNumber,
+                path = Path().apply {
+                    addOval(Rect(center = Offset.Zero, radius = r))
+                },
+                brush = SolidColor(color),
+                textLayout = textLayout,
+                textOffset = Offset(
+                    x = -textLayout.size.width / 2f,
+                    y = -textLayout.size.height / 2f
+                )
+            )
+        }
+    }
+
     fun DrawScope.drawConnections(
         graph: MapGraph,
+        connections: List<MapConnection>?,
         backgroundColor: Color
     ) {
-        graph.connections.forEach { conn ->
+        val connectionsToDraw: List<MapConnection> = connections?: graph.connections
+        connectionsToDraw.forEach { conn ->
             val color = graph.lines[conn.lineNumber]?.color ?: Color.Transparent
             var from = Offset(graph.stations[conn.from]!!.x, graph.stations[conn.from]!!.y)
             var to = Offset(graph.stations[conn.to]!!.x, graph.stations[conn.to]!!.y)
@@ -199,11 +282,13 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
 
     fun DrawScope.drawStations(
         graph: MapGraph,
+        stations: Map<Int, MapStation>?,
         stationPaths: Map<Int, Path>,
         stationBrushes: Map<Int, Brush>,
         backgroundColor: Color
     ) {
-        graph.stations.filter { (_, s) -> s.transitGroup == 0 }.values.forEach { station ->
+        val stationsToDraw: Map<Int, MapStation> = stations ?: graph.stations
+        stationsToDraw.filter { (_, s) -> s.transitGroup == 0 }.values.forEach { station ->
             val center = Offset(station.x, station.y)
             val path = stationPaths[station.id] ?: Path()
             val brush = stationBrushes[station.id] ?: SolidColor(Color.Gray)
@@ -216,11 +301,13 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
 
     fun DrawScope.drawTransitGroups(
         graph: MapGraph,
+        groups: Map<Int, MapTransitGroup>?,
         groupPaths: Map<Int, Path>,
         groupBrushes: Map<Int, Brush>,
         backgroundColor: Color
     ) {
-        graph.transitGroups.values.forEach { group ->
+        val groupsToDraw: Map<Int, MapTransitGroup> = groups ?: graph.transitGroups
+        groupsToDraw.values.forEach { group ->
             val center = Offset(group.x, group.y)
             val path = groupPaths[group.id] ?: Path()
             val brush = groupBrushes[group.id] ?: SolidColor(Color.Gray)
@@ -231,15 +318,40 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
         }
     }
 
+    fun DrawScope.drawLineIcons(
+        icons: List<LineIcon>,
+        positions: Map<Int, List<Offset>>
+    ) {
+        icons.forEach { icon ->
+            val positionList = positions[icon.number] ?: return@forEach
+
+            positionList.forEach { position ->
+                translate(left = position.x, top = position.y) {
+                    drawPath(icon.path, icon.brush)
+                    drawText(
+                        textLayoutResult = icon.textLayout,
+                        topLeft = icon.textOffset
+                    )
+                }
+            }
+        }
+    }
+
     fun DrawScope.drawLabels(
         graph: MapGraph,
+        stations: Map<Int, MapStation>?,
+        groups: Map<Int, MapTransitGroup>?,
         textLayouts: Map<Int, TextLayoutResult>,
         groupTextLayouts: Map<Int, TextLayoutResult>,
         stationTextColor: Color
     ) {
         fun zeroToOne(v: Float): Int = if (v.toInt() == 0) 1 else 0
 
-        graph.stations.values.forEach { station ->
+        val stationsToDraw: Map<Int, MapStation> = stations ?: graph.stations
+        val groupsToDraw: Map<Int, MapTransitGroup> = groups ?: graph.transitGroups
+
+
+        stationsToDraw.values.forEach { station ->
             textLayouts[station.id]?.let { layout ->
                 var x = station.x + station.label.x - zeroToOne(station.label.x)*layout.size.width / 2f
                 if (station.label.x < 0) {x -= layout.size.width}
@@ -256,7 +368,7 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
                 )
             }
         }
-        graph.transitGroups.values.forEach { group ->
+        groupsToDraw.values.forEach { group ->
             groupTextLayouts[group.id]?.let { layout ->
                 var x = group.x + group.label.x - zeroToOne(group.label.x)*layout.size.width / 2f
                 if (group.label.x < 0) {x -= layout.size.width}
@@ -275,6 +387,56 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
         }
     }
 
+    fun DrawScope.drawSpeechBubbleAt(
+        targetPoint: Offset,
+        bubbleTextLayouts: Map<String, TextLayoutResult>,
+        letter: String,
+        color: Color,
+    ) {
+        val bubbleWidth = 40f
+        val bubbleHeight = 40f
+        val cornerRadius = 12f
+        val arrowWidth = 12f
+        val arrowHeight = 6f
+
+        val topLeftX = targetPoint.x - (bubbleWidth / 2)
+        val topLeftY = targetPoint.y - (bubbleHeight + arrowHeight + 23f)
+
+        val layout = bubbleTextLayouts[letter]!!
+
+        val bubblePath = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    rect = Rect(left = 0f, top = 0f, right = bubbleWidth, bottom = bubbleHeight),
+                    topLeft = CornerRadius(cornerRadius),
+                    topRight = CornerRadius(cornerRadius),
+                    bottomRight = CornerRadius(cornerRadius),
+                    bottomLeft = CornerRadius(cornerRadius)
+                )
+            )
+
+            val centerX = bubbleWidth / 2
+            moveTo(centerX - arrowWidth / 2, bubbleHeight)
+            lineTo(centerX, bubbleHeight + arrowHeight)
+            lineTo(centerX + arrowWidth / 2, bubbleHeight)
+            close()
+        }
+
+        val textX = (bubbleWidth - layout.size.width) / 2
+        val textY = (bubbleHeight - layout.size.height) / 2
+
+        withTransform({
+            translate(left = topLeftX, top = topLeftY)
+        }) {
+            drawPath(path = bubblePath, color = color)
+
+            drawText(
+                textLayoutResult = layout,
+                topLeft = Offset(textX, textY)
+            )
+        }
+    }
+
     fun DrawScope.drawCurrent(
         graph: MapGraph,
         stationPaths: Map<Int, Path>,
@@ -282,112 +444,78 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
         groupPaths: Map<Int, Path>,
         groupBrushes: Map<Int, Brush>
     ) {
-        fun DrawScope.drawSpeechBubbleAt(
-            targetPoint: Offset,
-            bubbleTextLayouts: Map<String, TextLayoutResult>,
-            letter: String,
-            color: Color,
-        ) {
-            val bubbleWidth = 40f
-            val bubbleHeight = 40f
-            val cornerRadius = 12f
-            val arrowWidth = 12f
-            val arrowHeight = 6f
-
-            val topLeftX = targetPoint.x - (bubbleWidth / 2)
-            val topLeftY = targetPoint.y - (bubbleHeight + arrowHeight + 23f)
-
-            val layout = bubbleTextLayouts[letter]!!
-
-            val bubblePath = Path().apply {
-                addRoundRect(
-                    RoundRect(
-                        rect = Rect(left = 0f, top = 0f, right = bubbleWidth, bottom = bubbleHeight),
-                        topLeft = CornerRadius(cornerRadius),
-                        topRight = CornerRadius(cornerRadius),
-                        bottomRight = CornerRadius(cornerRadius),
-                        bottomLeft = CornerRadius(cornerRadius)
-                    )
-                )
-
-                val centerX = bubbleWidth / 2
-                moveTo(centerX - arrowWidth / 2, bubbleHeight)
-                lineTo(centerX, bubbleHeight + arrowHeight)
-                lineTo(centerX + arrowWidth / 2, bubbleHeight)
-                close()
-            }
-
-            val textX = (bubbleWidth - layout.size.width) / 2
-            val textY = (bubbleHeight - layout.size.height) / 2
-
-            withTransform({
-                translate(left = topLeftX, top = topLeftY)
-            }) {
-                drawPath(path = bubblePath, color = color)
-
-                drawText(
-                    textLayoutResult = layout,
-                    topLeft = Offset(textX, textY)
-                )
-            }
-        }
-
-        fun zeroToOne(v: Float): Int = if (v.toInt() == 0) 1 else 0
-
         if (viewModel.currentStation.value.id == -1) { return }
 
         val station = graph.stations[viewModel.currentStation.value.id]!!
 
         if (station.transitGroup == 0) {
-            val center = Offset(station.x, station.y)
-            val path = stationPaths[station.id] ?: Path()
-            val brush = stationBrushes[station.id] ?: SolidColor(Color.Gray)
-            val w = 2.7f
 
-            drawCircle(color = backgroundColor, radius = 6f, center = center)
-            drawPath(path = path, brush = brush, style = Stroke(width = w))
+            drawStations(graph, mapOf(station.id to station), stationPaths, stationBrushes, backgroundColor)
 
-            val layout = textLayouts[station.id]!!
-            var x = station.x + station.label.x - zeroToOne(station.label.x)*layout.size.width / 2f
-            if (station.label.x < 0) {x -= layout.size.width}
-            var y = station.y + station.label.y - zeroToOne(station.label.y)*layout.size.height / 2f
-            if (station.label.y < 0) {y -= layout.size.height}
-
-            drawText(
-                textLayoutResult = layout,
-                color = stationTextColor,
-                topLeft = Offset(
-                    x = x,
-                    y = y
-                )
-            )
+            drawLabels(graph, mapOf(station.id to station), mapOf(), textLayouts, groupTextLayouts, stationTextColor)
         }
         else {
             val group = graph.transitGroups[station.transitGroup]!!
-            val center = Offset(group.x, group.y)
-            val path = groupPaths[group.id] ?: Path()
-            val brush = groupBrushes[group.id] ?: SolidColor(Color.Gray)
-            val w = 4.7f
+            drawTransitGroups(graph, mapOf(station.transitGroup!! to group), groupPaths, groupBrushes, backgroundColor)
 
-            drawCircle(color = backgroundColor, radius = 11.3f, center = center)
-            drawPath(path = path, brush = brush, style = Stroke(width = w))
-
-            val layout = groupTextLayouts[group.id]!!
-            var x = group.x + group.label.x - zeroToOne(group.label.x)*layout.size.width / 2f
-            if (group.label.x < 0) {x -= layout.size.width}
-            var y = group.y + group.label.y - zeroToOne(group.label.y)*layout.size.height / 2f
-            if (group.label.y < 0) {y -= layout.size.height}
-
-            drawText(
-                textLayoutResult = layout,
-                color = stationTextColor,
-                topLeft = Offset(
-                    x = x,
-                    y = y
-                )
-            )
+            drawLabels(graph, mapOf(), mapOf(station.transitGroup to group), textLayouts, groupTextLayouts, stationTextColor)
         }
         drawSpeechBubbleAt(Offset(station.x, station.y), bubbleTextLayouts, "A", graph.lines[station.lineNumber]?.color ?: Color.Transparent)
+    }
+
+    fun DrawScope.drawRoute(
+        stations: List<MapStation>,
+        connections: List<MapConnection>,
+        graph: MapGraph,
+        stationPaths: Map<Int, Path>,
+        stationBrushes: Map<Int, Brush>,
+        groupPaths: Map<Int, Path>,
+        groupBrushes: Map<Int, Brush>
+    ) {
+        if (stations.isEmpty()) return
+
+        // Разбиваем станции маршрута на одиночные и входящие в transit-группы
+        val soloStations: Map<Int, MapStation> = stations
+            .filter { it.transitGroup == 0 }
+            .associateBy { it.id }
+
+        val routeGroups: Map<Int, MapTransitGroup> = stations
+            .filter { it.transitGroup != 0 }
+            .mapNotNull { graph.transitGroups[it.transitGroup] }
+            .associateBy { it.id }
+
+        drawConnections(graph, connections, backgroundColor)
+
+        drawStations(graph, soloStations, stationPaths, stationBrushes, backgroundColor)
+        drawTransitGroups(graph, routeGroups, groupPaths, groupBrushes, backgroundColor)
+        drawLabels(graph, soloStations, routeGroups, textLayouts, groupTextLayouts, stationTextColor)
+    }
+
+    fun DrawScope.drawRouteBubbles(
+        graph: MapGraph,
+        firstSelectedId: Int,
+        secondSelectedId: Int
+    ) {
+        fun pointFor(id: Int): Pair<Offset, Color>? {
+            if (id == -1) return null
+            val station = graph.stations[id] ?: return null
+            val color = graph.lines[station.lineNumber]?.color ?: Color.Gray
+
+            // Если станция входит в transit-группу — баббл ставим над центром группы
+            return if (station.transitGroup != 0) {
+                val group = graph.transitGroups[station.transitGroup] ?: return null
+                Offset(group.x, group.y) to color
+            } else {
+                Offset(station.x, station.y) to color
+            }
+        }
+
+        pointFor(firstSelectedId)?.let { (point, color) ->
+            drawSpeechBubbleAt(point, bubbleTextLayouts, "A", color)
+        }
+        pointFor(secondSelectedId)?.let { (point, color) ->
+            drawSpeechBubbleAt(point, bubbleTextLayouts, "B", color)
+        }
     }
 
     fun DrawScope.drawDim(
@@ -402,6 +530,80 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
         )
     }
 
+    fun DrawScope.drawMapDecor(
+        cache: MapDecorationCache,
+        landColor: Color,
+        sightIcons: Map<Int, ImageBitmap>,
+        busColor: Color,
+        iconColor: Color,
+        bordersShader: RuntimeShader?,
+        bordersLakeShader: RuntimeShader?,
+        busWidth: Float = 3f
+    ) {
+
+        fun DrawScope.drawGradientBorder(
+            shader: RuntimeShader,
+            data: GradientBorderData
+        ) {
+            shader.setFloatUniform("points", data.pointsFlat)
+            shader.setIntUniform("pointCount", data.pointCount)
+            shader.setFloatUniform("halfWidth", data.halfWidth)
+            shader.setFloatUniform(
+                "colorInner",
+                data.color1.red, data.color1.green, data.color1.blue, data.color1.alpha
+            )
+            shader.setFloatUniform(
+                "colorOuter",
+                data.color2.red, data.color2.green, data.color2.blue, data.color2.alpha
+            )
+            shader.setFloatUniform("aa", 1.0f)
+
+            drawRect(
+                brush = ShaderBrush(shader),
+                topLeft = data.bounds.topLeft,
+                size = data.bounds.size
+            )
+        }
+
+        drawPath(path = cache.lakePath, color = cache.lakeColor)
+
+        // острова
+        cache.islandPaths.values.forEach { path ->
+            drawPath(path = path, color = landColor)
+        }
+
+        // контур озера — градиент
+        if (bordersLakeShader != null) {
+            drawGradientBorder(bordersLakeShader, cache.bordersLakeGradient)
+        }
+
+        // внешняя граница суши — градиент
+        if (bordersShader != null) {
+            drawGradientBorder(bordersShader, cache.bordersGradient)
+        }
+
+        // аэропорты
+        cache.airportBusPaths.forEach { (id, routes) ->
+            routes.forEach { route ->
+                drawPath(
+                    path = route,
+                    color = busColor,
+                    style = Stroke(width = busWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+            val center = cache.airportCenters[id] ?: return@forEach
+            val radius = cache.airportRadii[id] ?: 10f
+            drawCircle(color = iconColor, radius = radius, center = center)
+        }
+
+        // достопримечательности
+        cache.sightPositions.forEach { (id, pos) ->
+            val bitmap = sightIcons[id] ?: return@forEach
+            val topLeft = Offset(pos.x - bitmap.width / 2f, pos.y - bitmap.height / 2f)
+            drawImage(image = bitmap, topLeft = topLeft)
+        }
+    }
+
     val coroutineScope = rememberCoroutineScope()
 
 // 1. Заменяем обычный State на Animatable для offset
@@ -413,8 +615,8 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
     val density = LocalDensity.current
     val minFlingVelocityPx = with(density) { 400.dp.toPx() }
 
-
-    val dimAlpha by animateFloatAsState(if (viewModel.currentStation.value.id != -1) 0.6f else 0f,
+// 3. альфа (не пвп)
+    val dimAlpha by animateFloatAsState(if (viewModel.currentStation.value.id != -1 || viewModel.routeState.value.route != null) 0.6f else 0f,
         label = ""
     )
     LaunchedEffect(viewModel.currentStation.value.id) {
@@ -437,6 +639,21 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
                     durationMillis = 500,
                     easing = FastOutSlowInEasing
                 )) }
+        }
+    }
+
+// 4. маршрут (перестроен)
+    var routeStations by remember { mutableStateOf<List<MapStation>>(emptyList()) }
+    var routeConnections by remember { mutableStateOf<List<MapConnection>>(emptyList()) }
+
+    LaunchedEffect(viewModel.routeState.value) {
+        val route = viewModel.routeState.value.route
+        if (route != null) {
+            routeStations = route.stations
+            routeConnections = route.connections
+        } else {
+            routeStations = emptyList()
+            routeConnections = emptyList()
         }
     }
 
@@ -569,12 +786,32 @@ fun MetroMapScreen(graph: MapGraph, viewModel: MapViewModel = viewModel()) {
             )
             scale(scale, scale, pivot = Offset.Zero)
         }) {
-            drawConnections(graph, backgroundColor)
-            drawStations(graph, stationPaths, stationBrushes, backgroundColor)
-            drawTransitGroups(graph, groupPaths, groupBrushes, backgroundColor)
-            drawLabels(graph, textLayouts, groupTextLayouts, stationTextColor)
+            drawMapDecor(
+                cache = decorCache,
+                landColor = backgroundColor,
+                sightIcons = sightIcons,
+                busColor = stationTextColor,
+                iconColor = stationTextColor,
+                bordersShader = bordersShader,
+                bordersLakeShader = bordersLakeShader
+            )
+            drawConnections(graph, null, backgroundColor)
+            drawLineIcons(lineIcons, lineIconPositions)
+            drawStations(graph, null, stationPaths, stationBrushes, backgroundColor)
+            drawTransitGroups(graph, null, groupPaths, groupBrushes, backgroundColor)
+            drawLabels(graph, null, null, textLayouts, groupTextLayouts, stationTextColor)
             drawDim(dimAlpha, size.width+50f, size.height+250f)
             drawCurrent(graph, stationPaths, stationBrushes, groupPaths, groupBrushes)
+
+            if (routeStations.isNotEmpty()) {
+                drawRoute(routeStations, routeConnections, graph, stationPaths, stationBrushes, groupPaths, groupBrushes)
+            }
+
+            drawRouteBubbles(
+                graph = graph,
+                firstSelectedId = viewModel.routeState.value.firstSelectedId,
+                secondSelectedId = viewModel.routeState.value.secondSelectedId
+            )
         }
     }
 }

@@ -1,10 +1,13 @@
 package com.example.undermap.ui.screens.map
 
+import android.R.attr.maxHeight
 import android.annotation.SuppressLint
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -39,7 +42,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +70,17 @@ private val DIRECTION_MAP: Map<String, Pair<Int, String>> = mapOf(
     "S" to Pair(R.drawable.ic_arrow_down, "Southbound"),
     "N" to Pair(R.drawable.ic_arrow_up, "Northbound"),
     "E" to Pair(R.drawable.ic_arrow_left, "Eastbound"),
-    "W" to Pair(R.drawable.ic_arrow_right, "Westbound")
+    "W" to Pair(R.drawable.ic_arrow_right, "Westbound"),
+    "Ly" to Pair(R.drawable.ic_arrow_up, "Yonge Line"),
+    "Lu" to Pair(R.drawable.ic_arrow_up, "University Line")
 )
+
+private fun formatTime(mins: Int?): String {
+    Log.d("times", "formatTime: $mins")
+    if (mins == null || mins < 0) return "<3";
+    if (mins == 0) return "<1 min";
+    return if (mins % 10 == 1 && mins != 11) "$mins min" else "$mins mins"
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @SuppressLint("UnusedBoxWithConstraintsScope")
@@ -92,7 +107,7 @@ fun StationDialog(
     ) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.BottomCenter
+            contentAlignment = Alignment.BottomCenter,
         ) {
             val maxPanelWidth = maxHeight / 2
 
@@ -101,73 +116,77 @@ fun StationDialog(
                 StationCard(
                     station = popupData.activeStation,
                     viewModel = viewModel,
-                    maxPanelWidth = maxPanelWidth,
                     modifier = Modifier
                         .padding(horizontal = 21.dp, vertical = 21.dp)
-                        .fillMaxWidth()
                         .height(264.dp)
+                        .widthIn(max = maxPanelWidth - 42.dp)
+                        .fillMaxWidth(),
+                    onClose = onDismiss
                 )
             } else {
                 // несколько станций - горизонтальный пейджер с выглядывающими соседями
-                val initialPage = stations!!
-                    .indexOf(popupData.activeStation)
-                    .coerceAtLeast(0)
+                val clusterKey = remember(stations) { stations?.map { it?.id } }
 
-                val pagerState = rememberPagerState(initialPage = initialPage) { stations.size }
+                key(clusterKey) {
+                    val initialPage = stations!!
+                        .indexOf(popupData.activeStation)
+                        .coerceAtLeast(0)
 
-                // синхронизируем активную станцию во viewModel с текущей страницей
-                LaunchedEffect(Unit) {
-                    snapshotFlow { pagerState.isScrollInProgress }
-                        .collect { scrolling ->
-                            if (!scrolling) {
-                                viewModel.setActiveStation(
-                                    stations[pagerState.currentPage]!!.id
-                                )
+                    val pagerState = rememberPagerState(initialPage = initialPage) { stations.size }
+
+                    val currentStationId = viewModel.popupData.value.activeStation?.id
+                    val updatedStations by rememberUpdatedState(stations)
+
+                    LaunchedEffect(Unit) {
+                        snapshotFlow { pagerState.isScrollInProgress }
+                            .collect { scrolling ->
+                                if (!scrolling) {
+                                    val page = pagerState.currentPage
+                                    updatedStations.getOrNull(page)?.id?.let {
+                                        viewModel.setActiveStation(it)
+                                    }
+                                }
                             }
-                        }
-                }
-
-                val activeStationId = popupData.activeStation?.id
-
-                LaunchedEffect(activeStationId) {
-                    val targetPage = stations
-                        ?.indexOfFirst { it?.id == activeStationId }
-                        ?: return@LaunchedEffect
-
-                    if (targetPage != pagerState.currentPage) {
-                        pagerState.animateScrollToPage(targetPage)
                     }
-                }
 
-                val sidePadding = 0.dp   // те же отступы, что были у одиночной карточки
-                val peekWidth = 21.dp     // насколько соседняя карточка торчит из-за края экрана
-                val pageSpacing = 12.dp
+                    LaunchedEffect(currentStationId) {
+                        val targetPage = stations
+                            ?.indexOfFirst { it?.id == currentStationId }
+                            ?.takeIf { it >= 0 }
+                            ?: return@LaunchedEffect
 
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 21.dp),
-                    contentPadding = PaddingValues(horizontal = sidePadding + peekWidth),
-                    pageSpacing = pageSpacing,
-                    key = { page -> stations[page]?.id ?: page },
-                    flingBehavior = PagerDefaults.flingBehavior(
+                        if (targetPage != pagerState.currentPage) {
+                            pagerState.animateScrollToPage(targetPage)
+                        }
+                    }
+
+                    val sidePadding = 0.dp
+                    val peekWidth = 21.dp
+                    val pageSpacing = 12.dp
+
+                    HorizontalPager(
                         state = pagerState,
-                        snapAnimationSpec = tween(
-                            durationMillis = 150,
-                            easing = EaseOut
-                        )
-                    )
-                ) { page ->
-                    val isActive = page == pagerState.currentPage
-                    StationCard(
-                        station = stations[page],
-                        viewModel = viewModel,
-                        maxPanelWidth = maxPanelWidth,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(264.dp)
-                    )
+                            .widthIn(max = maxPanelWidth)
+                            .padding(vertical = 21.dp),
+                        contentPadding = PaddingValues(horizontal = sidePadding + peekWidth),
+                        pageSpacing = pageSpacing,
+                        key = { page -> stations[page]?.id ?: page },
+                        flingBehavior = PagerDefaults.flingBehavior(
+                            state = pagerState,
+                            snapAnimationSpec = tween(durationMillis = 100, easing = EaseOutCubic)
+                        )
+                    ) { page ->
+                        StationCard(
+                            station = stations[page],
+                            viewModel = viewModel,
+                            modifier = Modifier
+                                .height(264.dp)
+                                .widthIn(max = maxPanelWidth)
+                                .fillMaxWidth(),
+                            onClose = onDismiss
+                        )
+                    }
                 }
             }
         }
@@ -178,8 +197,8 @@ fun StationDialog(
 private fun StationCard(
     station: MapStation?,
     viewModel: MapViewModel,
-    maxPanelWidth: Dp,
     modifier: Modifier = Modifier,
+    onClose: () -> Unit
 ) {
     val lineNumber = station?.lineNumber
     val lineData = remember(lineNumber) {
@@ -191,11 +210,12 @@ private fun StationCard(
     val labelText = remember(station) { station?.label?.text ?: "stat" }
 
     Card(
-        modifier = modifier.widthIn(max = maxPanelWidth),
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = AppColors.current.deepBackColor),
         border = BorderStroke(0.5.dp, AppColors.current.accentColor)
     ) {
+        Log.w("card", "popupCalled: ${station?.id}")
         Column(modifier = Modifier.fillMaxSize()) {
 
             Column(
@@ -245,7 +265,7 @@ private fun StationCard(
                         .fillMaxWidth()
                 ) {
                     Button(
-                        onClick = { /*TODO*/ },
+                        onClick = { viewModel.setRouteEnd(station?.id ?: -1, true); viewModel.callDialog(null)},
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp),
@@ -259,7 +279,7 @@ private fun StationCard(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Button(
-                        onClick = { /*TODO*/ },
+                        onClick = { viewModel.setRouteEnd(station?.id ?: -1, false); viewModel.callDialog(null) },
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp),
@@ -299,8 +319,8 @@ private fun StationCard(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        NextTrainTimeView(station, true)
-                    } // south
+                        NextTrainTimeView(station, true, viewModel.popupData.value.timeLeft)
+                    } // left
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 8.dp)
@@ -312,8 +332,8 @@ private fun StationCard(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        NextTrainTimeView(station, false)
-                    } // north
+                        NextTrainTimeView(station, false, viewModel.popupData.value.timeRight)
+                    } // right
                 }
                 Button(
                     onClick = { /*TODO*/ },
@@ -334,7 +354,7 @@ private fun StationCard(
 }
 
 @Composable
-fun NextTrainTimeView(station: MapStation?, dir: Boolean) {
+fun NextTrainTimeView(station: MapStation?, dir: Boolean, mins: Int?) {
 
     // кэшируем результат подстановки dirKey -> (иконка, подпись), чтобы не пересчитывать
     // и не переиндексировать DIRECTION_MAP на каждую рекомпозицию (пейджер триггерит их часто)
@@ -347,6 +367,8 @@ fun NextTrainTimeView(station: MapStation?, dir: Boolean) {
         return
     }
     val (iconRes, label) = dirEntry
+
+    val timeText = formatTime(mins)
 
     Column (
         modifier = Modifier.padding(0.dp),
@@ -371,7 +393,7 @@ fun NextTrainTimeView(station: MapStation?, dir: Boolean) {
         }
         Row(modifier = Modifier.padding(0.dp)){
             Text(
-                text = "3 min",
+                text = timeText,
                 color = AppColors.current.textWarmColor,
                 fontSize = 16.sp,
                 lineHeight = 20.sp

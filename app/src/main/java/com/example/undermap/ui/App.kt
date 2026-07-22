@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.undermap.ui.models.MapDecorationDataCache
 import com.example.undermap.ui.models.MapGraphCache
 import com.example.undermap.ui.screens.map.BottomBarView
 import com.example.undermap.ui.screens.map.MetroMapScreen
@@ -33,7 +35,7 @@ fun App(context: Context) {
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.navigationBars)
             ) {
-                MetroMapScreen(MapGraphCache.mapGraph)
+                MetroMapScreen(MapGraphCache.mapGraph, MapDecorationDataCache.mapDecor)
                 BottomBarView()
                 StationDialog(onDismiss = {})
                 TopButtonsView()

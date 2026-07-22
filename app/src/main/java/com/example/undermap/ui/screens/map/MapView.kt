@@ -64,8 +64,6 @@ import com.example.undermap.ui.models.MapDecor
 import com.example.undermap.ui.models.MapDecorationCache
 import kotlin.collections.associate
 import androidx.compose.ui.res.imageResource
-import com.example.undermap.ui.models.GradientBorderData
-import com.example.undermap.ui.models.GRADIENT_BORDER_SHADER
 
 @SuppressLint("LocalContextResourcesRead")
 @Composable
@@ -86,12 +84,9 @@ fun MetroMapScreen(
     var scale by remember { mutableFloatStateOf(1f) }
     val contentSizePx = remember {Size(2050f, 3620f)}
 
-    val decorCache = remember(decor, backgroundColor) { MapDecorationCache(decor, backgroundColor) }
+    val decorCache = remember(decor) { MapDecorationCache(decor) }
 
     val context = LocalContext.current
-
-    val bordersShader = remember { RuntimeShader(GRADIENT_BORDER_SHADER) }
-    val bordersLakeShader = remember { RuntimeShader(GRADIENT_BORDER_SHADER) }
 
     val sightIcons = remember(decor.sights) {
         decor.sights.mapNotNull { sight ->
@@ -536,53 +531,41 @@ fun MetroMapScreen(
         sightIcons: Map<Int, ImageBitmap>,
         busColor: Color,
         iconColor: Color,
-        bordersShader: RuntimeShader?,
-        bordersLakeShader: RuntimeShader?,
         busWidth: Float = 3f
     ) {
-
-        fun DrawScope.drawGradientBorder(
-            shader: RuntimeShader,
-            data: GradientBorderData
-        ) {
-            shader.setFloatUniform("points", data.pointsFlat)
-            shader.setIntUniform("pointCount", data.pointCount)
-            shader.setFloatUniform("halfWidth", data.halfWidth)
-            shader.setFloatUniform(
-                "colorInner",
-                data.color1.red, data.color1.green, data.color1.blue, data.color1.alpha
-            )
-            shader.setFloatUniform(
-                "colorOuter",
-                data.color2.red, data.color2.green, data.color2.blue, data.color2.alpha
-            )
-            shader.setFloatUniform("aa", 1.0f)
-
-            drawRect(
-                brush = ShaderBrush(shader),
-                topLeft = data.bounds.topLeft,
-                size = data.bounds.size
-            )
-        }
-
+        // заливка озера
         drawPath(path = cache.lakePath, color = cache.lakeColor)
 
-        // острова
+        // острова — заливаем цветом суши
         cache.islandPaths.values.forEach { path ->
             drawPath(path = path, color = landColor)
         }
 
-        // контур озера — градиент
-        if (bordersLakeShader != null) {
-            drawGradientBorder(bordersLakeShader, cache.bordersLakeGradient)
-        }
+        // контур озера
+        drawPath(
+            path = cache.bordersLakePath,
+            color = cache.bordersLakeColor,
+            style = Stroke(
+                width = cache.bordersLakeWidth,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+                pathEffect = PathEffect.cornerPathEffect(40f)
+            )
+        )
 
-        // внешняя граница суши — градиент
-        if (bordersShader != null) {
-            drawGradientBorder(bordersShader, cache.bordersGradient)
-        }
+        // внешняя граница суши/города
+        drawPath(
+            path = cache.bordersPath,
+            color = cache.bordersColor,
+            style = Stroke(
+                width = cache.bordersWidth,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+                pathEffect = PathEffect.cornerPathEffect(40f)
+            )
+        )
 
-        // аэропорты
+        // аэропорты: автобусные маршруты + иконка
         cache.airportBusPaths.forEach { (id, routes) ->
             routes.forEach { route ->
                 drawPath(
@@ -599,7 +582,10 @@ fun MetroMapScreen(
         // достопримечательности
         cache.sightPositions.forEach { (id, pos) ->
             val bitmap = sightIcons[id] ?: return@forEach
-            val topLeft = Offset(pos.x - bitmap.width / 2f, pos.y - bitmap.height / 2f)
+            val topLeft = Offset(
+                pos.x - bitmap.width / 2f,
+                pos.y - bitmap.height / 2f
+            )
             drawImage(image = bitmap, topLeft = topLeft)
         }
     }
@@ -791,9 +777,7 @@ fun MetroMapScreen(
                 landColor = backgroundColor,
                 sightIcons = sightIcons,
                 busColor = stationTextColor,
-                iconColor = stationTextColor,
-                bordersShader = bordersShader,
-                bordersLakeShader = bordersLakeShader
+                iconColor = stationTextColor
             )
             drawConnections(graph, null, backgroundColor)
             drawLineIcons(lineIcons, lineIconPositions)

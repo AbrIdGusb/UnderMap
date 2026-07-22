@@ -39,55 +39,17 @@ private fun polylinePath(points: List<Offset>): Path = Path().apply {
     for (i in 1 until points.size) lineTo(points[i].x, points[i].y)
 }
 
-private fun boundsOf(points: List<Offset>, padding: Float): Rect {
-    if (points.isEmpty()) return Rect.Zero
-    var minX = points[0].x; var maxX = points[0].x
-    var minY = points[0].y; var maxY = points[0].y
-    points.forEach { p ->
-        if (p.x < minX) minX = p.x
-        if (p.x > maxX) maxX = p.x
-        if (p.y < minY) minY = p.y
-        if (p.y > maxY) maxY = p.y
-    }
-    return Rect(minX - padding, minY - padding, maxX + padding, maxY + padding)
-}
+class MapDecorationCache(decor: MapDecor) {
 
-class GradientBorderData(
-    points: List<Offset>,
-    val color1: Color,
-    val color2: Color,
-    strokeWidth: Float
-) {
-    val pointsFlat: FloatArray = FloatArray(POINTS_MAX * 2).also { arr ->
-        points.forEachIndexed { i, p ->
-            if (i < POINTS_MAX) {
-                arr[i * 2] = p.x
-                arr[i * 2 + 1] = p.y
-            }
-        }
-    }
-    val pointCount: Int = points.size.coerceAtMost(POINTS_MAX)
-    val halfWidth: Float = strokeWidth / 2f
-    val bounds: Rect = boundsOf(points, padding = strokeWidth)
-}
+    // --- внешняя граница суши ---
+    val bordersPath: Path = polylinePath(decor.borders.vertices.toOffsets())
+    val bordersColor: Color = parseHexColor(decor.borders.color)
+    val bordersWidth: Float = decor.borders.width.toFloat()
 
-class MapDecorationCache(decor: MapDecor, backgroundColor: Color) {
-
-    // --- внешняя граница суши (градиентная) ---
-    val bordersGradient: GradientBorderData = GradientBorderData(
-        points = decor.borders.vertices.toOffsets(),
-        color2 = parseHexColor(decor.borders.color),
-        color1 = backgroundColor,
-        strokeWidth = decor.borders.width.toFloat()
-    )
-
-    // --- граница озера (градиентная) ---
-    val bordersLakeGradient: GradientBorderData = GradientBorderData(
-        points = decor.bordersLake.vertices.toOffsets(),
-        color1 = parseHexColor(decor.bordersLake.color),
-        color2 = backgroundColor,
-        strokeWidth = decor.bordersLake.width.toFloat()
-    )
+    // --- граница озера ---
+    val bordersLakePath: Path = polylinePath(decor.bordersLake.vertices.toOffsets())
+    val bordersLakeColor: Color = parseHexColor(decor.bordersLake.color)
+    val bordersLakeWidth: Float = decor.bordersLake.width.toFloat()
 
     // --- заливка озера ---
     val lakePath: Path = polylinePath(decor.lake.vertices.toOffsets())

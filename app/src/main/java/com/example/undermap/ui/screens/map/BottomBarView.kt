@@ -134,7 +134,7 @@ private fun RouteEndButton(
     }
 
     Button(
-        onClick = { },
+        onClick = { viewModel.openCurtain(isStart) },
         modifier = modifier,
         shape = RoundedCornerShape(9.dp),
         colors = ButtonDefaults.buttonColors(

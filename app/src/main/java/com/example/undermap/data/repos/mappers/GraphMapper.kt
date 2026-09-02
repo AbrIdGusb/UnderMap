@@ -1,4 +1,4 @@
-package com.example.undermap.data.mappers
+package com.example.undermap.data.repos.mappers
 
 import androidx.compose.ui.graphics.Color
 import com.example.undermap.data.models.GraphDTO

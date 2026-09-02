@@ -16,6 +16,7 @@ val LocalCustomColors = staticCompositionLocalOf{
         textLightColor = Color.Unspecified,
         textColdColor = Color.Unspecified,
         textWarmColor = Color.Unspecified,
+        textSearchColor = Color.Unspecified,
 
         deepBackColor = Color.Unspecified,
         shallowBackColor = Color.Unspecified,

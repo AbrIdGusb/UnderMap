@@ -35,15 +35,33 @@ val Typography = Typography(
     ),
     bodyMedium = TextStyle(
         fontFamily = MPlusFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.W400,
         fontSize = 7.5.sp,
+        lineHeight = 24.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = VarelaFamily,
+        fontWeight = FontWeight.W400,
+        fontSize = 15.sp,
         lineHeight = 24.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = VarelaFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 7.5.sp,
-        lineHeight = 24.sp,
+        lineHeight = 20.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = VarelaFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = VarelaFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 16.sp,
+        lineHeight = 20.sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = ArimoFamily,

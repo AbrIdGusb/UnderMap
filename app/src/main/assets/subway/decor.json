@@ -2,7 +2,8 @@
   "borders": {
     "border": {
       "color": "#64788E",
-      "width": 5,
+      "width": 4,
+      "borderRadius": 50,
       "vertices": [
         [765, 410],
         [765, 0],
@@ -25,6 +26,7 @@
     "borderLake": {
       "color": "#1E88E5",
       "width": 4,
+      "borderRadius": 40,
       "vertices": [
         [-1270, 1170],
         [-770, 670],
@@ -40,6 +42,7 @@
     "lake": {
       "color": "#90CAF9",
       "width": 0,
+      "borderRadius": 40,
       "vertices": [
         [32, 32],
         [68, 32],

@@ -1,6 +1,6 @@
 package com.example.undermap.data.repos
 
-import com.example.undermap.data.mappers.AlertMapper
+import com.example.undermap.data.repos.mappers.AlertMapper
 import com.example.undermap.data.sources.remote.AlertsGetter
 import com.example.undermap.domain.models.Alert
 import com.example.undermap.domain.models.DataGraph

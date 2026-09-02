@@ -1,6 +1,8 @@
 package com.example.undermap.ui.screens.map
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,10 +20,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.example.undermap.ui.theme.AppColors
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.remember
+import androidx.compose.ui.res.painterResource
+import com.example.undermap.R
 
 
 @Composable
@@ -30,56 +37,66 @@ fun TopButtonsView() {
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(top = 16.dp, start = 16.dp, end = 16.dp),
+            .padding(top = 12.dp, start = 12.dp, end = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top
     ) {
         // Левая круглая кнопка (radius 16dp = 32dp diameter )
-        IconButton(
-            onClick = { /*TODO*/ },
+        Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(AppColors.current.shallowBackColor)
+                .clickable(onClick = { /*TODO*/ }),
+            contentAlignment = Alignment.Center
         ) {
-//            Icon(
-//                imageVector = Icons.Default.Menu,
-//                contentDescription = "Menu",
-//                tint = AppColors.current.textLightColor
-//            )
+            Icon(
+                painter = painterResource(id = R.drawable.ic_exclamation_mark),
+                contentDescription = null,
+                tint = AppColors.current.textLightColor,
+                modifier = Modifier.size(26.dp) // Ваша иконка внутри
+            )
         }
 
-        // Правый блок из 2 кнопок (32x32dp каждая, radius 4dp)
-        Column {
-            IconButton(
-                onClick = { /*TODO*/ },
+        Column(
+            modifier = Modifier
+                .width(44.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(AppColors.current.shallowBackColor)
+        ) {
+            // Первая кнопка
+            Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .padding(start = 2.dp, top = 2.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(AppColors.current.shallowBackColor)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { /*TODO*/ },
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-//                Icon(
-//                    imageVector = Icons.Default.Search,
-//                    contentDescription = "Search",
-//                    tint = AppColors.current.textLightColor
-//                )
+                // Icon(...)
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.height(2.dp)) // Исправлено: height вместо width для Column
 
-            IconButton(
-                onClick = { /*TODO*/ },
+            // Вторая кнопка
+            Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .padding(start = 2.dp, bottom = 2.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(AppColors.current.shallowBackColor)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { /*TODO*/ },
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-//                Icon(
-//                    imageVector = Icons.Default.Settings,
-//                    contentDescription = "Settings",
-//                    tint = AppColors.current.textDarkColor
-//                )
+                // Icon(...)
             }
         }
     }
-}
+    }

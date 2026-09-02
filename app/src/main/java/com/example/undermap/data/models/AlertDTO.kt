@@ -13,3 +13,27 @@ data class AlertDTO (
     val effect: String,
     val direction: String,
 )
+
+@Serializable
+data class RawActivePeriod(
+    val start: String,
+    val end: String
+)
+
+@Serializable
+data class RawRouteAlert(
+    val id: String,
+    val route: String,
+    val activePeriod: RawActivePeriod,
+    val routeType: String,
+    val headerText: String,
+    val severityOrder: Int,
+    val effectDesc: String,
+    val direction: String? = null,
+    val stopIDList: List<String> = emptyList()
+)
+
+@Serializable
+data class RawAlertsResponse(
+    val routeAlerts: List<RawRouteAlert> = emptyList()
+)

@@ -275,7 +275,7 @@ private fun StationCard(
                             contentColor = AppColors.current.textDarkColor
                         )
                     ) {
-                        Text(text = "From Here", fontSize = 12.sp, fontWeight = MaterialTheme.typography.bodyMedium.fontWeight)
+                        Text(text = "From Here", fontSize = 12.sp, fontWeight = MaterialTheme.typography.labelMedium.fontWeight)
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Button(
@@ -289,7 +289,7 @@ private fun StationCard(
                             contentColor = AppColors.current.textDarkColor
                         )
                     ) {
-                        Text(text = "To Here", fontSize = 12.sp, fontWeight = MaterialTheme.typography.bodyMedium.fontWeight)
+                        Text(text = "To Here", fontSize = 12.sp, fontWeight = MaterialTheme.typography.labelMedium.fontWeight)
                     }
                 }
             }
@@ -387,16 +387,14 @@ fun NextTrainTimeView(station: MapStation?, dir: Boolean, mins: Int?) {
             Text(
                 text = label,
                 color = AppColors.current.textLightColor,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                style = MaterialTheme.typography.titleSmall,
             )
         }
         Row(modifier = Modifier.padding(0.dp)){
             Text(
                 text = timeText,
                 color = AppColors.current.textWarmColor,
-                fontSize = 16.sp,
-                lineHeight = 20.sp
+                style = MaterialTheme.typography.titleLarge,
             )
         }
     }

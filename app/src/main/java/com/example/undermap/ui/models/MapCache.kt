@@ -6,16 +6,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import com.example.undermap.data.repos.DecorReposImpl
 import com.example.undermap.data.repos.GraphReposImpl
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.imageResource
 import android.graphics.Color as AndroidColor
-import androidx.compose.ui.geometry.Rect
-import com.example.undermap.ui.models.POINTS_MAX
 
 object MapGraphCache {
     lateinit var mapGraph: MapGraph
 
-    fun load(context: Context){
+    fun load(context: Context) {
         mapGraph = GraphReposImpl().getMapGraph(context)
     }
 }
@@ -23,8 +19,8 @@ object MapGraphCache {
 object MapDecorationDataCache {
     lateinit var mapDecor: MapDecor
 
-    fun load(context: Context){
-        mapDecor = DecorReposImpl().getDecorData(context)
+    fun load(context: Context) {
+        mapDecor = DecorReposImpl(context = context).getDecorData(context)
     }
 }
 
@@ -41,26 +37,33 @@ private fun polylinePath(points: List<Offset>): Path = Path().apply {
 
 class MapDecorationCache(decor: MapDecor) {
 
-    // --- внешняя граница суши ---
-    val bordersPath: Path = polylinePath(decor.borders.vertices.toOffsets())
+    // --- borders ---
+    val bordersVertices: List<Offset> = decor.borders.verticesStraight.toOffsets()
+    val bordersPath: Path = polylinePath(bordersVertices)
     val bordersColor: Color = parseHexColor(decor.borders.color)
     val bordersWidth: Float = decor.borders.width.toFloat()
+    val bordersRounded: MapBorderLineRounded = decor.borders.verticesRounded // для шейдера
 
-    // --- граница озера ---
-    val bordersLakePath: Path = polylinePath(decor.bordersLake.vertices.toOffsets())
+    // --- border lake ---
+    val bordersLakeVertices: List<Offset> = decor.bordersLake.verticesStraight.toOffsets()
+    val bordersLakePath: Path = polylinePath(bordersLakeVertices)
     val bordersLakeColor: Color = parseHexColor(decor.bordersLake.color)
     val bordersLakeWidth: Float = decor.bordersLake.width.toFloat()
+    val bordersLakeRounded: MapBorderLineRounded = decor.bordersLake.verticesRounded // для шейдера
 
-    // --- заливка озера ---
-    val lakePath: Path = polylinePath(decor.lake.vertices.toOffsets())
+    // --- lake ---
+    val lakeVertices: List<Offset> = decor.lake.verticesStraight.toOffsets()
+    val lakePath: Path = polylinePath(lakeVertices)
     val lakeColor: Color = parseHexColor(decor.lake.color)
+    val lakeWidth: Float = decor.lake.width.toFloat()
+    val lakeRounded: MapBorderLineRounded = decor.lake.verticesRounded // для шейдера
 
-    // --- острова ---
+    // --- islands ---
     val islandPaths: Map<Int, Path> = decor.islands.associate { isle ->
         isle.id to polylinePath(isle.vertices.toOffsets())
     }
 
-    // --- аэропорты ---
+    // --- airports ---
     val airportBusPaths: Map<Int, List<Path>> = decor.airports.associate { airport ->
         airport.id to airport.buses.map { route -> polylinePath(route.toOffsets()) }
     }
@@ -69,7 +72,7 @@ class MapDecorationCache(decor: MapDecor) {
     }
     val airportRadii: Map<Int, Float> = decor.airports.associate { it.id to it.radius }
 
-    // --- достопримечательности ---
+    // --- sights ---
     val sightPositions: Map<Int, Offset> = decor.sights.associate { sight ->
         sight.id to Offset(sight.pos.first.toFloat(), sight.pos.second.toFloat())
     }

@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import com.example.undermap.ui.models.MapGraph
 import com.example.undermap.ui.viewmodels.MapViewModel
@@ -541,7 +543,7 @@ fun MetroMapScreen(
             drawPath(path = path, color = landColor)
         }
 
-        // контур озера
+        // контур озера — обычная сплошная линия поверх свечения
         drawPath(
             path = cache.bordersLakePath,
             color = cache.bordersLakeColor,
@@ -553,7 +555,7 @@ fun MetroMapScreen(
             )
         )
 
-        // внешняя граница суши/города
+        // внешняя граница — обычная сплошная линия поверх свечения
         drawPath(
             path = cache.bordersPath,
             color = cache.bordersColor,
@@ -643,6 +645,7 @@ fun MetroMapScreen(
         }
     }
 
+// 5. мясные шторы
     Canvas(
         modifier = Modifier
             .fillMaxSize()

@@ -9,6 +9,7 @@ data class CustomColors(
     val textColdColor : Color,
     val textWarmColor : Color,
     val textDarkColor : Color,
+    val textSearchColor : Color,
 
     val deepBackColor : Color,
     val shallowBackColor : Color,
@@ -27,6 +28,7 @@ val ColorDark = CustomColors(
     textColdColor = Color(0xFF808692),
     textWarmColor = Color(0xFFA5ABA7),
     textDarkColor = Color(0xFF303337),
+    textSearchColor = Color(0xFF737577),
 
     deepBackColor = Color(0xFF202427),
     shallowBackColor = Color(0xFF303337),
@@ -46,6 +48,7 @@ val ColorLight = CustomColors(
     textLightColor = Color(0xFF999999),
     textColdColor = Color(0xFF858789),
     textWarmColor = Color(0xFF505658),
+    textSearchColor = Color(0xFF737577),
 
     deepBackColor = Color(0xFFF5F5F5),
     shallowBackColor = Color(0xFFFFFFFF),

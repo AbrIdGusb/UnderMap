@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.undermap.domain.usecases.FindRouteUseCase
 import com.example.undermap.domain.usecases.GetNextTrainsUseCase
+import com.example.undermap.domain.usecases.ProcessAlertsUseCase
 import com.example.undermap.ui.models.CurrentStation
 import com.example.undermap.ui.models.MapConnection
 import com.example.undermap.ui.models.MapGraphCache
@@ -19,10 +20,15 @@ import com.example.undermap.ui.models.RouteState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class MapViewModel : ViewModel() {
+
+    private val _curtainState = mutableStateOf(Pair<Boolean, Boolean>(false, false))
+    val curtainState: MutableState<Pair<Boolean, Boolean>> = _curtainState
 
     private val _routeState = mutableStateOf(RouteState(-1, -1, null))
     val routeState: MutableState<RouteState> = _routeState
@@ -122,6 +128,21 @@ class MapViewModel : ViewModel() {
         _popupData.value.activeStation = newActiveStation
         viewModelScope.launch {
             updateNextTrainTime()
+                updateAlerts()
         }
+    }
+
+    suspend fun updateAlerts(){
+        ProcessAlertsUseCase().execute()
+    }
+
+    fun openCurtain(isFirst: Boolean) {
+        _curtainState.value = Pair(true, isFirst)
+        Log.d("VM", "curtain opened")
+    }
+
+    fun closeCurtain() {
+        _curtainState.value = Pair(false, _curtainState.value.second)
+        Log.d("VM", "curtain closed")
     }
 }

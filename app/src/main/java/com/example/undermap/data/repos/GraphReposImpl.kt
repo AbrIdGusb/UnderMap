@@ -1,7 +1,7 @@
 package com.example.undermap.data.repos
 
 import android.content.Context
-import com.example.undermap.data.mappers.GraphMapper
+import com.example.undermap.data.repos.mappers.GraphMapper
 import com.example.undermap.data.sources.local.MapManager
 import com.example.undermap.domain.models.DataGraph
 import com.example.undermap.domain.models.Graph

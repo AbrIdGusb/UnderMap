@@ -1,6 +1,6 @@
 package com.example.undermap.data.repos
 
-import com.example.undermap.data.mappers.TimeParser
+import com.example.undermap.data.repos.mappers.TimeParser
 import com.example.undermap.data.sources.remote.NextTrainTimeGetter
 import com.example.undermap.domain.repos.NextTrainTimeRepos
 

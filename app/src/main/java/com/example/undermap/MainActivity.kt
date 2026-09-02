@@ -9,10 +9,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import com.example.undermap.domain.models.GraphCache
+import com.example.undermap.domain.usecases.ProcessAlertsUseCase
 import com.example.undermap.ui.App
 import com.example.undermap.ui.models.MapDecorationCache
 import com.example.undermap.ui.models.MapDecorationDataCache
 import com.example.undermap.ui.models.MapGraphCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class MainActivity : ComponentActivity() {
 

@@ -8,21 +8,14 @@ import kotlinx.serialization.decodeFromString
 
 class AlertsGetter {
 
-    @Serializable
-    data class AlertList(
-        val siteWideCustom: List<String>
-    )
+    val url = "https://www.ttc.ca/ttcapi/routedetail//getallroutesandstopsalerts"
 
-    val url = "https://alerts.ttc.ca/api/alerts/site-wide"
-
-    suspend fun getAlerts(): List<String> {
+    suspend fun getAlerts(): String {
         val getter = ByUrlGetter()
-        val json = getter.fetchTextFromUrl(url)
-
-        val alertList = Json.decodeFromString<AlertList>(json)
-        return alertList.siteWideCustom
+        return getter.fetchTextFromUrl(url)
     }
 }
+
 
 class NextTrainTimeGetter {
 

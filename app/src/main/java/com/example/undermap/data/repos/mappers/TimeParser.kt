@@ -1,4 +1,4 @@
-package com.example.undermap.data.mappers
+package com.example.undermap.data.repos.mappers
 
 import android.util.Log
 import kotlin.collections.map

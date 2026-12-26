@@ -1,6 +1,8 @@
 package com.example.undermap.data.repos.mappers
 
+import android.util.Log
 import com.example.undermap.data.models.AlertDTO
+import com.example.undermap.data.models.RawActivePeriod
 import com.example.undermap.data.models.RawAlertsResponse
 import com.example.undermap.data.models.RawRouteAlert
 import com.example.undermap.domain.models.Alert
@@ -15,15 +17,21 @@ class AlertMapper {
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun toAlertDTO(raw: RawRouteAlert): AlertDTO {
+        val startTime = raw.childAlerts.firstOrNull()?.startTime ?: "1970-01-01T00:00:00Z"
+        val endTime = raw.childAlerts.lastOrNull()?.endTime ?: "1970-01-01T00:00:00Z"
+
         return AlertDTO(
             id = raw.id.toIntOrNull() ?: -1,
             stopIDList = raw.stopIDList,
             route = raw.route.substringBefore(",").toIntOrNull() ?: -1,
-            activePeriod = listOf(raw.activePeriod.start, raw.activePeriod.end),
+            activePeriod = listOf(startTime, endTime),
+            childAlerts = raw.childAlerts.map { listOf(it.startTime, it.endTime) },
             headerText = raw.headerText,
             severity = raw.severityOrder.toString(),
             effect = raw.effectDesc,
-            direction = raw.direction ?: ""
+            direction = raw.direction ?: "",
+            stopStart = raw.stopStart,
+            stopEnd = raw.stopEnd
         )
     }
 
@@ -36,15 +44,28 @@ class AlertMapper {
     }
 
     private fun parseAlert(dto: AlertDTO, graph: DataGraph): Alert {
-        val timeStart = LocalDateTime.ofInstant(Instant.parse(dto.activePeriod[0]), ZoneId.systemDefault())
-        val timeEnd = LocalDateTime.ofInstant(Instant.parse(dto.activePeriod[1]), ZoneId.systemDefault())
+        val zeroZone = ZoneId.of("UTC")
+        val timeStart = LocalDateTime.ofInstant(
+            Instant.parse(dto.activePeriod[0]),
+            zeroZone
+        )
+        val timeEnd = LocalDateTime.ofInstant(
+            Instant.parse(dto.activePeriod[1]),
+            zeroZone
+        )
+        Log.w("AlertMapper", "Parsed alert: ${(timeStart) to timeEnd}")
+        Log.w("AlertMapper", "Parsed alert: ${(dto.stopStart) to dto.stopEnd}")
 
         return Alert(
             id = dto.id,
             stopIds = dto.stopIDList.map { s -> graph.stationsByName[s]?.id ?: -1 },
-            type = 0,
+            stopEnds = (graph.stationsByName[dto.stopStart]?.id ?: -1)
+                    to (graph.stationsByName[dto.stopEnd]?.id ?: -1),
+            type = dto.severity.toIntOrNull() ?: -1,
             activePeriod = Pair(timeStart, timeEnd),
-            content = dto.headerText
+            content = dto.headerText,
+            route = dto.route,
+            header = dto.effect,
         )
     }
 

@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+
+    <!-- Самолёт, смещённый влево и вниз на 0.5 (translateX="-0.5", translateY="0.5") -->
+    <group
+        android:translateX="-0.7"
+        android:translateY="0.7">
+        <path
+            android:fillColor="#E3E3E3"
+            android:pathData="M12.93,24.13l-2.48,-4.6l-4.6,-2.47L7.63,15.3l3.63,0.63l2.55,-2.55L5.88,10l2.1,-2.15l9.63,1.7l3.1,-3.1q0.58,-0.57 1.43,-0.57q0.85,0 1.43,0.57t0.57,1.41T23.55,9.27L20.43,12.4l1.7,9.6L20,24.13L16.6,16.2l-2.55,2.55l0.65,3.6L12.93,24.13Z"/>
+    </group>
+
+    <!-- Кольцо (центр 15,15; внутренний радиус 13, толщина стенки 1.5 -> внешний радиус 14.5) -->
+    <path
+        android:fillColor="#E3E3E3"
+        android:fillType="evenOdd"
+        android:pathData="M 15,0.5 A 14.5,14.5 0 0,1 15,29.5 A 14.5,14.5 0 0,1 15,0.5 M 15,2 A 13,13 0 0,1 15,28 A 13,13 0 0,1 15,2" />
+
+</vector>

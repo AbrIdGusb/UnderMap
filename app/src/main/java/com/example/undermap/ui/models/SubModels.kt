@@ -4,6 +4,7 @@ import com.example.undermap.domain.models.DataStation
 
 data class MapRoute(
     val stations: List<MapStation>,
+    val transits: List<MapTransitGroup>,
     val connections: List<MapConnection>,
     val timeMins: Int
 )
@@ -15,6 +16,11 @@ data class StationSearchResult(
     val name: String,
     val lineNumber: Int,
 )
+
+sealed interface CurtainRequest {
+    data object Closed : CurtainRequest
+    data class Open(val isFirst: Boolean) : CurtainRequest
+}
 
 /** Маппер DataStation -> StationSearchResult. */
 fun DataStation.toSearchResult(): StationSearchResult =

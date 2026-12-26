@@ -6,5 +6,5 @@ import com.example.undermap.ui.models.MapDecor
 
 interface DecorRepos {
 
-    fun getDecorData(context: Context): MapDecor
+    fun getDecorData(jsonString: String): MapDecor
 }

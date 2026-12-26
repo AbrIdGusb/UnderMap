@@ -1,8 +1,12 @@
 package com.example.undermap.ui.viewmodels
 
+import android.app.Application
 import android.util.Log
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.undermap.data.sources.local.SearchHistoryManager
+import com.example.undermap.domain.usecases.SearchHistoryUseCase
 import com.example.undermap.domain.usecases.SearchStationsUseCase
 import com.example.undermap.ui.models.MapStation
 import com.example.undermap.ui.models.StationSearchResult
@@ -19,24 +23,11 @@ import kotlin.collections.emptyList
 
 // ===== SearchViewModel =====
 
-class SearchViewModel: ViewModel() {
+class SearchViewModel(
+    private val searchHistoryUseCase: SearchHistoryUseCase,
+) : ViewModel() {
 
     private val searchStationsUseCase: SearchStationsUseCase = SearchStationsUseCase()
-
-
-    private val examples = Pair<StationSearchResult, StationSearchResult> (
-        StationSearchResult(1, "Vaughan", 1),
-        StationSearchResult(2, "Kipling", 2)
-    )
-    private val exampleStations = listOf(examples.first, examples.second)
-    private val exampleRoutes = listOf(examples, examples, examples, examples)
-
-
-//    private val recentSearchesRepository: RecentSearchesRepository
-//    private val stationsRepository: StationsRepository // резолв id -> DataStation
-
-    private val _isOpen = MutableStateFlow(false)
-    val isOpen: StateFlow<Boolean> = _isOpen.asStateFlow()
 
     private val _runningSearch = MutableStateFlow(false)
     val runningSearch: StateFlow<Boolean> = _runningSearch.asStateFlow()
@@ -47,27 +38,27 @@ class SearchViewModel: ViewModel() {
     private val _results = MutableStateFlow<List<StationSearchResult>>(emptyList())
     val results: StateFlow<List<StationSearchResult>> = _results.asStateFlow()
 
-    private val _recents = MutableStateFlow<List<StationSearchResult>>(exampleStations)
+    private val _recents = MutableStateFlow<List<StationSearchResult>>(emptyList())
     val recents: StateFlow<List<StationSearchResult>> = _recents.asStateFlow()
 
-    private val _favRoutes = MutableStateFlow<List<Pair<StationSearchResult, StationSearchResult>>>(exampleRoutes)
+    init {
+        viewModelScope.launch {
+            _recents.value = searchHistoryUseCase.syncSearchHistory(this)
+        }
+    }
+
+    private val _favRoutes = MutableStateFlow<List<Pair<StationSearchResult, StationSearchResult>>>(emptyList())
     val favRoutes: StateFlow<List<Pair<StationSearchResult, StationSearchResult>>> = _favRoutes.asStateFlow()
 
-//    val recentStations: StateFlow<List<StationSearchResult>> = recentSearchesRepository.recentIds
-//        .map { ids ->
-//            val graph = stationsRepository.getGraph() // <-- подставь реальный метод
-//            ids.mapNotNull { id -> graph.stationsById[id] }
-//        }
-//        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    init {
+        viewModelScope.launch {
+            _favRoutes.value = searchHistoryUseCase.syncFavRoutes(this)
+        }
+    }
 
     private var searchJob: Job? = null
 
-    fun open() {
-        _isOpen.value = true
-    }
-
     fun close() {
-        _isOpen.value = false
         _query.value = ""
         _results.value = emptyList()
         searchJob?.cancel()
@@ -88,12 +79,19 @@ class SearchViewModel: ViewModel() {
         }
     }
 
-//    fun onStationSelected(station: DataStation) {
-//        viewModelScope.launch {
-//            recentSearchesRepository.addRecent(station.id)
-//        }
-//        close()
-//    }
+    fun updateRecents(stationId: Int) {
+        viewModelScope.launch {
+            _recents.value = searchHistoryUseCase.syncSearchHistory(this, stationId)
+        }
+        close()
+    }
+
+    fun updateRoutes(startId: Int, endId: Int) {
+        viewModelScope.launch {
+            _favRoutes.value = searchHistoryUseCase.syncFavRoutes(this, Pair(startId, endId))
+        }
+        close()
+    }
 
     fun onSearchStart(query: String) {
         if (!query.isEmpty() || !_runningSearch.value) _runningSearch.value = true

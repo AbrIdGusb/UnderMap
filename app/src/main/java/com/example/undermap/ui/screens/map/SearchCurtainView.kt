@@ -31,13 +31,17 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -56,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -95,18 +100,26 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel.Factory.CONFLATED
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.example.undermap.R
+import com.example.undermap.ui.models.CurtainRequest
+import com.example.undermap.ui.models.LineDirection
 import com.example.undermap.ui.models.MapGraphCache
+import com.example.undermap.ui.models.RouteLineSpec
 import com.example.undermap.ui.models.StationSearchResult
+import com.example.undermap.ui.reuse.RouteLineIcon
+import com.example.undermap.ui.reuse.StationCircleIcon
 import com.example.undermap.ui.theme.AppColors
 import com.example.undermap.ui.viewmodels.MapViewModel
 import com.example.undermap.ui.viewmodels.SearchViewModel
+import kotlinx.coroutines.android.awaitFrame
 
 enum class SearchCurtainValue { Closed, Open }
 
@@ -120,17 +133,18 @@ private const val SWIPE_VELOCITY_THRESHOLD = 1000f // px/с
 private const val DRAG_CONFIRM_FRACTION = 0.25f // доля высоты шторки для подтверждения свайпа
 
 /**
- * Демпфирование остатка скролла в [onPostScroll], применяется только когда
- * source == Fling — то есть список докатывается до верхней границы уже по
- * инерции (палец отпущен), а не тащится напрямую пальцем (Drag, там 1:1).
- * Без этого резкий флик по списку долетал до верха и "выстреливал" шторку
- * вниз одним скачком вместо плавного гашения.
+ * Демпфирование остатка скролла в [onPostScroll] — без изменений, см. исходные комментарии.
  */
 private const val LIST_FLING_MOMENTUM_DAMPING = 0.35f
 
 /**
  * Состояние [SearchCurtain]. Разделяет логическое состояние (Open/Closed)
  * и анимационные величины (offsetY, offsetX, alpha) — UI-слой их не трогает напрямую.
+ *
+ * ВАЖНО: это единственный владелец визуального "открыто/закрыто". VM ничего
+ * не знает про Animatable/офсеты/жесты — она лишь просит открыть/закрыть
+ * через mapViewModel.curtainState, а этот класс решает, как именно это
+ * физически показать.
  */
 @Stable
 class SearchCurtainState(initialValue: SearchCurtainValue = SearchCurtainValue.Closed) {
@@ -142,11 +156,12 @@ class SearchCurtainState(initialValue: SearchCurtainValue = SearchCurtainValue.C
     internal val offsetX = Animatable(0f)
     internal val contentAlpha = Animatable(1f)
 
-    // Плоские var вместо mutableStateOf: читаются только внутри suspend-функций
-    // анимации, не в композиции — снапшот-состояние здесь не нужно, а значит
-    // не нужен и LaunchedEffect для их установки (главный источник гонки).
     internal var sheetHeightPx: Float = 0f
     internal var closeShiftPx: Float = 0f
+    internal var navBarHeightPx: Float = 0f
+    internal var statusBarHeightPx: Float = 0f
+
+    private var transitionToken = 0
 
     val isVisible: Boolean by derivedStateOf {
         currentValue == SearchCurtainValue.Open ||
@@ -154,17 +169,35 @@ class SearchCurtainState(initialValue: SearchCurtainValue = SearchCurtainValue.C
     }
 
     suspend fun open() {
+        val myToken = ++transitionToken
         currentValue = SearchCurtainValue.Open
-        Log.w("SearchCurtainState", "open")
+
+        offsetX.stop()
+        contentAlpha.stop()
+        offsetY.stop()
+        if (myToken != transitionToken) return
+
         offsetX.snapTo(0f)
+        if (myToken != transitionToken) return
         contentAlpha.snapTo(1f)
-        offsetY.snapTo(if (sheetHeightPx > 0f) sheetHeightPx else offsetY.value)
+        if (myToken != transitionToken) return
+
+        val startY = if (sheetHeightPx > 0f) {
+            (sheetHeightPx - navBarHeightPx - statusBarHeightPx).coerceAtLeast(0f)
+        } else {
+            0f
+        }
+        offsetY.snapTo(startY)
+        if (myToken != transitionToken) return
+
         offsetY.animateTo(0f, tween(OPEN_DURATION_MS, easing = FastOutSlowInEasing))
     }
 
     /** Закрытие свайпом вниз: уезжает вниз за экран. */
     suspend fun closeBySwipe(initialVelocity: Float = 0f) {
+        ++transitionToken
         currentValue = SearchCurtainValue.Closed
+
         val target = if (sheetHeightPx > 0f) sheetHeightPx else offsetY.value + 2000f
         offsetY.animateTo(
             targetValue = target,
@@ -175,14 +208,36 @@ class SearchCurtainState(initialValue: SearchCurtainValue = SearchCurtainValue.C
 
     /** Возврат в открытое положение, если свайп не дотянул до порога закрытия. */
     internal suspend fun settleBackToOpen() {
+        ++transitionToken
         offsetY.animateTo(0f, tween(SWIPE_OPEN_DURATION_MS, easing = FastOutSlowInEasing))
     }
 
     /** Закрытие по BackHandler / программному вызову: сдвиг вправо + fade out, без движения вниз. */
     suspend fun closeByAction() = coroutineScope {
+        val myToken = ++transitionToken
         currentValue = SearchCurtainValue.Closed
-        launch { offsetX.animateTo(closeShiftPx, tween(CLOSE_BY_ACTION_DURATION_MS, easing = FastOutSlowInEasing)) }
-        launch { contentAlpha.animateTo(0f, tween(CLOSE_BY_ACTION_DURATION_MS, easing = LinearEasing)) }
+
+        offsetX.stop()
+        contentAlpha.stop()
+        if (myToken != transitionToken) return@coroutineScope
+
+        if (offsetY.value != 0f) {
+            launch {
+                if (myToken == transitionToken) {
+                    offsetY.animateTo(0f, tween(CLOSE_BY_ACTION_DURATION_MS, easing = FastOutSlowInEasing))
+                }
+            }
+        }
+        launch {
+            if (myToken == transitionToken) {
+                offsetX.animateTo(closeShiftPx, tween(CLOSE_BY_ACTION_DURATION_MS, easing = FastOutSlowInEasing))
+            }
+        }
+        launch {
+            if (myToken == transitionToken) {
+                contentAlpha.animateTo(0f, tween(CLOSE_BY_ACTION_DURATION_MS, easing = LinearEasing))
+            }
+        }
     }
 }
 
@@ -192,13 +247,8 @@ fun rememberSearchCurtainState(
 ): SearchCurtainState = remember { SearchCurtainState(initialValue) }
 
 /**
- * Nested-scroll связка между содержимым шторки (весь LazyColumn — шапка,
- * FavRoutes и результаты вместе) и закрытием самой шторки. Пока список может
- * прокрутиться сам — весь жест уходит в него (шторка не двигается). Когда
- * список уже упёрся в свою верхнюю границу — остаток жеста (с сопротивлением
- * [PULL_RESISTANCE]) и завершающий флинг начинают двигать/закрывать шторку.
+ * Nested-scroll связка между содержимым шторки и закрытием самой шторки — без изменений.
  */
-/** Простой мутабельный контейнер без snapshot-семантики — для чисто внутренней бухгалтерии между колбэками жеста, которую не нужно наблюдать в композиции. */
 private class FloatRef(var value: Float)
 
 @Composable
@@ -216,21 +266,11 @@ private fun rememberSearchCurtainNestedScrollConnection(
         }
     }
 
-    // state.offsetY.value теперь обновляется консьюмером асинхронно (на
-    // следующий тик после trySend), поэтому использовать его же для расчёта
-    // consumed/available внутри самих колбэков нельзя — набежит рассинхрон
-    // на быстром свайпе. Держим отдельную синхронную "логическую" копию:
-    // обычный var, без mutableStateOf — колбэки жеста и так вызываются на
-    // UI-потоке синхронно, snapshot-запись здесь была бы лишним оверхедом.
     val pendingOffset = remember(state) { FloatRef(state.offsetY.value) }
 
     return remember(state, offsetRequests) {
         object : NestedScrollConnection {
 
-            // Список уже прокрутил всё, что мог, и упёрся в верх — остаток
-            // тянем как движение шторки вниз. Палец (Drag) — 1:1, как раньше.
-            // Инерция после отпускания (Fling) — гасим, иначе резкий флик по
-            // списку долетает до границы и "выстреливает" шторку вниз одним скачком.
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
@@ -248,9 +288,6 @@ private fun rememberSearchCurtainNestedScrollConnection(
                 return Offset.Zero
             }
 
-            // Если шторка уже частично утянута вниз (offsetY > 0) — забираем
-            // скролл на неё раньше списка. Возврат вверх — без сопротивления
-            // (отзывчивый), дальнейшее утягивание вниз — с сопротивлением.
             override fun onPreScroll(
                 available: Offset,
                 source: NestedScrollSource,
@@ -270,11 +307,6 @@ private fun rememberSearchCurtainNestedScrollConnection(
                 }
             }
 
-            // Флинг на границе списка — тоже решаем закрыть/вернуть шторку,
-            // а не отдаём его списку на инерционную прокрутку. onPreFling
-            // suspend по интерфейсу (в отличие от onPre/PostScroll), поэтому
-            // здесь можно звать offsetY.stop()/closeBySwipe()/settleBackToOpen()
-            // напрямую — без launch, как и было.
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (state.currentValue != SearchCurtainValue.Open) return Velocity.Zero
                 if (pendingOffset.value <= 0f) return Velocity.Zero
@@ -294,36 +326,105 @@ private fun rememberSearchCurtainNestedScrollConnection(
                 } else {
                     state.settleBackToOpen()
                 }
-                pendingOffset.value = 0f // на следующее открытие offsetY снова стартует с 0 через state.open()
+                pendingOffset.value = 0f
                 return available
             }
         }
     }
 }
 
-/**
- * Полноэкранная поисковая шторка (весь экран кроме status bar).
- *
- * Держите [SearchCurtain] в дереве композиции постоянно (не под внешним if) —
- * видимостью управляет [SearchCurtainState.isVisible], чтобы анимация закрытия
- * успевала доиграть. Открытие/закрытие — через методы [state].
- *
- * @param onDismissRequest вызывается в момент, когда шторка решила закрыться
- *   (свайп прошёл порог, либо BackHandler/closeByAction). Сюда кладите сброс
- *   внешнего флага "шторка открыта" — сама анимация при этом доиграет сама.
- * @param content слот для содержимого; логика анимаций от него не зависит.
- */
-
 private val CurtainTopRadius = 20.dp
 
+/**
+ * Единственная публичная точка входа фичи поисковой шторки.
+ *
+ * Раньше это было два отдельных composable (`CurtainWrap` + `SearchCurtain`),
+ * которые оба претендовали на роль "stateful-обвязки" — теперь это одно место:
+ * здесь и подписка на mapViewModel.curtainState, и владение SearchCurtainState,
+ * и сборка колбэков для SearchCurtainContent. Снаружи вызывается просто
+ * SearchCurtain() — без state/onDismissRequest/content/scope параметров.
+ */
 @Composable
 fun SearchCurtain(
+    modifier: Modifier = Modifier,
+    mapViewModel: MapViewModel = viewModel(),
+    searchViewModel: SearchViewModel = viewModel(),
+) {
+    val curtainRequest by mapViewModel.curtainState
+    val isCurtainOpen = curtainRequest is CurtainRequest.Open
+
+    val searchCurtainState = rememberSearchCurtainState()
+
+    LaunchedEffect(isCurtainOpen) {
+        if (isCurtainOpen) {
+            searchCurtainState.open()
+        } else if (searchCurtainState.currentValue == SearchCurtainValue.Open) {
+            searchCurtainState.closeByAction()
+        }
+    }
+
+    SearchCurtainShell(
+        state = searchCurtainState,
+        onDismissRequest = { mapViewModel.closeCurtain() },
+        modifier = modifier,
+    ) {
+        val query = searchViewModel.query.collectAsState().value
+        val favRoutes by searchViewModel.favRoutes.collectAsStateWithLifecycle()
+        val recents by searchViewModel.recents.collectAsStateWithLifecycle()
+        val results by searchViewModel.results.collectAsStateWithLifecycle()
+        val isSearch by searchViewModel.runningSearch.collectAsStateWithLifecycle()
+
+        SearchCurtainContent(
+            routes = favRoutes,
+            recents = recents,
+            results = results,
+            isSearch = isSearch,
+            query = query,
+            onQueryChange = {
+                searchViewModel.onQueryChange(it)
+                searchViewModel.onSearchStart(it)
+            },
+            onBackClick = {
+                mapViewModel.closeCurtain()
+                searchViewModel.onQueryChange("")
+                searchViewModel.onSearchEnd()
+            },
+            isOpen = searchCurtainState.currentValue == SearchCurtainValue.Open,
+            onStationClick = { stationId ->
+                val isFirst = (curtainRequest as? CurtainRequest.Open)?.isFirst ?: true
+                mapViewModel.setRouteEnd(stationId, isFirst)
+                searchViewModel.onQueryChange("")
+                mapViewModel.closeCurtain()
+                searchViewModel.onSearchEnd()
+                searchViewModel.updateRecents(stationId)
+            },
+            onRouteClick = { fromId, toId ->
+                mapViewModel.setRouteEnd(fromId, true)
+                mapViewModel.setRouteEnd(toId, false)
+                searchViewModel.onQueryChange("")
+                mapViewModel.closeCurtain()
+                searchViewModel.onSearchEnd()
+            },
+        )
+    }
+}
+
+/**
+ * Полноэкранная поисковая шторка — чистая презентационная оболочка
+ * (позиционирование, offset/alpha анимации, nestedScroll, BackHandler).
+ * Ничего не знает ни про MapViewModel, ни про SearchViewModel — раньше эти
+ * параметры были в сигнатуре, но не использовались внутри, теперь убраны.
+ *
+ * Держите её в дереве композиции постоянно (не под внешним if) — видимостью
+ * управляет [SearchCurtainState.isVisible], чтобы анимация закрытия успевала
+ * доиграть.
+ */
+@Composable
+private fun SearchCurtainShell(
     state: SearchCurtainState,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    mapVM: MapViewModel = viewModel(),
-    searchVM: SearchViewModel = viewModel(),
-    content: @Composable BoxScope.() -> Unit = {},
+    content: @Composable BoxScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -331,6 +432,9 @@ fun SearchCurtain(
     val nestedScrollConnection = rememberSearchCurtainNestedScrollConnection(state, onDismissRequest)
 
     state.closeShiftPx = with(density) { CloseByActionShift.toPx() }
+    state.navBarHeightPx = with(density) { WindowInsets.navigationBars.getBottom(this).toFloat() }
+    state.statusBarHeightPx = with(density) { WindowInsets.statusBars.getTop(this).toFloat() }
+
     if (windowInfo.containerSize.height > 0) {
         state.sheetHeightPx = windowInfo.containerSize.height.toFloat()
     }
@@ -344,21 +448,17 @@ fun SearchCurtain(
         onDismissRequest()
     }
 
-    // Форма угла шторки не зависит ни от чего кроме CurtainTopRadius, но
-    // раньше пересоздавалась на каждой рекомпозиции Box'а (а рекомпозиции
-    // тут частые — offsetX/offsetY/alpha меняются на каждом кадре анимации).
-    // remember без ключей — считаем один раз на весь жизненный цикл композиции.
     val curtainShape = remember { RoundedCornerShape(topStart = CurtainTopRadius, topEnd = CurtainTopRadius) }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentAlignment = Alignment.TopCenter // Центрируем шторку по горизонтали, если она шире maxPanelWidth
+        contentAlignment = Alignment.TopCenter,
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = 550.dp) // Ограничиваем максимальную ширину
+                .widthIn(max = 550.dp)
                 .fillMaxHeight()
                 .fillMaxWidth()
                 .onSizeChanged { size -> if (size.height > 0) state.sheetHeightPx = size.height.toFloat() }
@@ -373,16 +473,8 @@ fun SearchCurtain(
 }
 
 private val HeaderBottomRadius = 20.dp
-
-// Как и curtainShape выше: форма шапки не зависит от параметров композиции —
-// незачем пересоздавать RoundedCornerShape на каждый кадр скролла/анимации.
 private val headerShape = RoundedCornerShape(bottomStart = HeaderBottomRadius, bottomEnd = HeaderBottomRadius)
 
-/**
- * Вся шторка — один [LazyColumn]: шапка (handle/поле/FavRoutes) и результаты
- * скроллятся вместе, единым списком. Свайп вниз закрывает шторку только когда
- * этот список уже доскроллен до самого верха — см. [rememberSearchCurtainNestedScrollConnection].
- */
 @Composable
 fun SearchCurtainContent(
     routes: List<Pair<StationSearchResult, StationSearchResult>>,
@@ -392,7 +484,7 @@ fun SearchCurtainContent(
     query: String,
     onQueryChange: (String) -> Unit,
     onBackClick: () -> Unit,
-    isOpen: Boolean, // searchCurtainState.currentValue == SearchCurtainValue.Open — триггер автофокуса
+    isOpen: Boolean,
     onStationClick: (Int) -> Unit,
     onRouteClick: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -403,6 +495,7 @@ fun SearchCurtainContent(
 
     LaunchedEffect(isOpen) {
         if (isOpen) {
+            awaitFrame()
             focusRequester.requestFocus()
             keyboardController?.show()
         }
@@ -453,7 +546,7 @@ fun SearchCurtainContent(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
                             onClick = {
-                                focusManager.clearFocus() // снимаем фокус до закрытия шторки
+                                focusManager.clearFocus()
                                 onBackClick()
                             },
                         ),
@@ -474,10 +567,10 @@ fun SearchCurtainContent(
                         Spacer(Modifier.height(16.dp))
                         FavRoutes(
                             routes = routes,
-                            onClick = {fromId, toId ->
+                            onClick = { fromId, toId ->
                                 focusManager.clearFocus()
                                 onRouteClick(fromId, toId)
-                            }
+                            },
                         )
                     }
                 }
@@ -492,7 +585,7 @@ fun SearchCurtainContent(
             item(key = "recents_icon") {
                 Spacer(Modifier.height(24.dp))
                 Row(
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Spacer(Modifier.width(12.dp))
                     Icon(
@@ -514,16 +607,8 @@ fun SearchCurtainContent(
         val stationList = if (isSearch) results else recents
 
         itemsIndexed(stationList, key = { _, station -> station.id }) { index, station ->
-            // MapGraphCache.mapGraph.lines[...] — это лукап в HashMap домена,
-            // плюс он раньше выполнялся дважды (цвет и имя) на каждую
-            // рекомпозицию строки. Каждый item LazyColumn — своя область
-            // композиции с ключом station.id, поэтому remember(station.lineNumber)
-            // реально живёт, пока элемент не пересоздан/не проскроллен за экран,
-            // и лукап не повторяется зря на каждый чих родителя.
             val line = remember(station.lineNumber) { MapGraphCache.mapGraph.lines[station.lineNumber] }
 
-            // Форма угла результата зависит только от index/results.size —
-            // кэшируем, а не пересоздаём RoundedCornerShape на каждую рекомпозицию.
             val shape = remember(index, stationList.size) {
                 when {
                     stationList.size == 1 -> RoundedCornerShape(CurtainTopRadius)
@@ -546,7 +631,7 @@ fun SearchCurtainContent(
                     onClick = {
                         focusManager.clearFocus()
                         onStationClick(station.id)
-                    }
+                    },
                 )
 
                 if (index != stationList.lastIndex) {
@@ -578,12 +663,8 @@ private fun StationSearchField(
         onValueChange = onQueryChange,
         singleLine = true,
         textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
-        cursorBrush = SolidColor(Color.Transparent), // дефолтный (толстый) курсор скрыт
+        cursorBrush = SolidColor(Color.Transparent),
         interactionSource = interactionSource,
-        // onTextLayout вызывается фреймворком при каждом новом TextLayoutResult
-        // (сама Compose Text уже не пересчитывает layout, если текст/стиль/ширина
-        // не менялись — то есть кэширование самого layout уже на её стороне;
-        // здесь мы только сохраняем готовый результат для ThinCursor, ничего лишнего не считаем).
         onTextLayout = { textLayoutResult = it },
         modifier = modifier
             .height(42.dp)
@@ -632,7 +713,7 @@ private fun StationSearchField(
 }
 
 @Composable
-private fun BoxScope.ThinCursor( // receiver BoxScope — нужен для matchParentSize()
+private fun BoxScope.ThinCursor(
     textLayoutResult: TextLayoutResult?,
     cursorIndex: Int,
     alpha: Float,
@@ -640,9 +721,6 @@ private fun BoxScope.ThinCursor( // receiver BoxScope — нужен для matc
     widthDp: Dp = 1.dp,
 ) {
     val density = LocalDensity.current
-    // toPx() зависит только от density и widthDp, которые практически никогда
-    // не меняются за время жизни курсора — remember, чтобы не гонять
-    // конвертацию на каждый blink (каждые 530мс) и на каждую перерисовку.
     val widthPx = remember(density, widthDp) { with(density) { widthDp.toPx() } }
 
     Canvas(modifier = Modifier.matchParentSize()) {
@@ -657,7 +735,6 @@ private fun BoxScope.ThinCursor( // receiver BoxScope — нужен для matc
     }
 }
 
-/** Простой бесконечный blink для кастомного курсора, без дефекта "проскок кадра" от tween(0). */
 @Composable
 private fun rememberCursorBlinkAlpha(enabled: Boolean): Float {
     var visible by remember { mutableStateOf(true) }
@@ -667,7 +744,7 @@ private fun rememberCursorBlinkAlpha(enabled: Boolean): Float {
             visible = false
             return@LaunchedEffect
         }
-        visible = true // курсор появляется сразу, без паузы
+        visible = true
         while (true) {
             delay(530)
             visible = !visible
@@ -691,25 +768,19 @@ fun StationResult(
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .drawBehind {
-                    drawCircle(
-                        color = lineColor,
-                        radius = 9.dp.toPx(),
-                        style = Stroke(width = 3.9.dp.toPx())
-                    )
-                }
+        StationCircleIcon(
+            lineColor = lineColor,
+            r = 9f,
+            modifier = Modifier.size(20.dp)
         )
 
         Column {
             Text(
                 text = name,
                 style = MaterialTheme.typography.bodyLarge,
-                color = AppColors.current.textLightColor
+                color = AppColors.current.textLightColor,
             )
             Spacer(modifier.height(4.dp))
             Text(
@@ -730,14 +801,14 @@ private fun FavRoutes(
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
         items(routes) { route ->
             FavRoute(
                 route = route,
                 onClick = {
                     onClick(route.first.id, route.second.id)
-                }
+                },
             )
         }
     }
@@ -762,32 +833,15 @@ private fun FavRoute(
     }
 }
 
-private enum class LineDirection { Up, Down }
-
-// Геометрия иконки-линии: кружок радиусом circleRadius + хвостик,
-// уходящий в сторону соседней станции и растворяющийся в градиенте
-private object RouteLineSpec {
-    val rowHeight = 32.dp
-    val iconWidth = 12.dp
-    val gap = 12.dp
-    val circleRadius = 6.dp
-    val circleStrokeWidth = 2.6.dp
-    val lineStrokeWidth = 8.dp
-}
-
 @Composable
 private fun FavRouteStation(
     station: StationSearchResult,
     lineDirection: LineDirection,
     modifier: Modifier = Modifier,
 ) {
-    // Тот же лукап, что и в результатах поиска — кэшируем по station.id,
-    // чтобы не бить по HashMap'у графа на каждую рекомпозицию строки.
-    val line = remember(station.id) { MapGraphCache.mapGraph.lines[station.id] }
+    val line = remember(station.lineNumber) { MapGraphCache.mapGraph.lines[station.lineNumber] }
     val lineColor = line?.color ?: Color.Gray
 
-    // Центр текста по вертикали в координатах строки. Меряем реальный layout,
-    // а не предполагаем высоту шрифта — так кружок всегда точно по центру текста.
     var textCenterY by remember { mutableFloatStateOf(0f) }
 
     Row(
@@ -811,61 +865,8 @@ private fun FavRouteStation(
             style = MaterialTheme.typography.bodyLarge,
             color = AppColors.current.textLightColor,
             modifier = Modifier.onGloballyPositioned { coords ->
-                // Box-иконка и Text — соседи в одном Row, поэтому их Y отсчитывается
-                // от одной и той же точки, и это значение можно использовать в drawBehind иконки как есть
                 textCenterY = coords.positionInParent().y + coords.size.height / 2f
             },
         )
     }
-}
-
-@Composable
-private fun RouteLineIcon(
-    color: Color,
-    direction: LineDirection,
-    centerY: () -> Float,
-    modifier: Modifier = Modifier,
-) {
-    // drawBehind выполняется на каждый кадр отрисовки (в т.ч. при скролле
-    // LazyRow с избранными маршрутами), а list-литерал listOf(...) внутри
-    // него раньше аллоцировался заново каждый такой кадр. remember() тут —
-    // обычная композиция, не draw-фаза, так что кэшировать можно свободно;
-    // пересчитываем только когда реально меняются color/direction.
-    val gradientColors = remember(color, direction) {
-        if (direction == LineDirection.Down) listOf(color, Color.Transparent) else listOf(Color.Transparent, color)
-    }
-
-    Box(
-        modifier = modifier.drawBehind {
-            val cy = centerY()
-            if (cy == 0f) return@drawBehind // текст ещё не отмерен на первом кадре — просто не рисуем
-
-            val cx = size.width / 2f
-            val radiusPx = RouteLineSpec.circleRadius.toPx()
-
-            // +1, если хвост уходит вниз (маршрут "сверху вниз"), -1 если вверх
-            val sign = if (direction == LineDirection.Down) 1f else -1f
-            val stubLength = size.height / 2f - 4.dp.toPx()
-            val lineStart = cy + sign * radiusPx
-            val lineEnd = lineStart + sign * stubLength
-
-            drawLine(
-                brush = Brush.verticalGradient(
-                    colors = gradientColors,
-                    startY = minOf(lineStart, lineEnd),
-                    endY = maxOf(lineStart, lineEnd),
-                ),
-                start = Offset(cx, lineStart),
-                end = Offset(cx, lineEnd),
-                strokeWidth = RouteLineSpec.lineStrokeWidth.toPx(),
-            )
-
-            drawCircle(
-                color = color,
-                radius = radiusPx,
-                center = Offset(cx, cy),
-                style = Stroke(width = RouteLineSpec.circleStrokeWidth.toPx()),
-            )
-        },
-    )
 }

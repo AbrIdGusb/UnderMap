@@ -1,9 +1,11 @@
 package com.example.undermap.ui.models
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.dp
 import com.example.undermap.data.repos.DecorReposImpl
 import com.example.undermap.data.repos.GraphReposImpl
 import android.graphics.Color as AndroidColor
@@ -11,16 +13,16 @@ import android.graphics.Color as AndroidColor
 object MapGraphCache {
     lateinit var mapGraph: MapGraph
 
-    fun load(context: Context) {
-        mapGraph = GraphReposImpl().getMapGraph(context)
+    fun load(db: SQLiteDatabase) {
+        mapGraph = GraphReposImpl().getMapGraph(db)
     }
 }
 
 object MapDecorationDataCache {
     lateinit var mapDecor: MapDecor
 
-    fun load(context: Context) {
-        mapDecor = DecorReposImpl(context = context).getDecorData(context)
+    fun load(jsonString: String) {
+        mapDecor = DecorReposImpl().getDecorData(jsonString)
     }
 }
 
@@ -77,4 +79,17 @@ class MapDecorationCache(decor: MapDecor) {
         sight.id to Offset(sight.pos.first.toFloat(), sight.pos.second.toFloat())
     }
     val sightDrawableIds: Map<Int, Int> = decor.sights.associate { it.id to it.path }
+}
+
+
+
+enum class LineDirection { Up, Down }
+
+object RouteLineSpec {
+    val rowHeight = 32.dp
+    val iconWidth = 12.dp
+    val gap = 12.dp
+    val circleRadius = 6.dp
+    val circleStrokeWidth = 2.6.dp
+    val lineStrokeWidth = 8.dp
 }

@@ -7,14 +7,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.undermap.domain.models.Alert
 import com.example.undermap.domain.usecases.FindRouteUseCase
 import com.example.undermap.domain.usecases.GetNextTrainsUseCase
 import com.example.undermap.domain.usecases.ProcessAlertsUseCase
 import com.example.undermap.ui.models.CurrentStation
+import com.example.undermap.ui.models.CurtainRequest
 import com.example.undermap.ui.models.MapConnection
 import com.example.undermap.ui.models.MapGraphCache
 import com.example.undermap.ui.models.MapRoute
 import com.example.undermap.ui.models.MapStation
+import com.example.undermap.ui.models.MapTransitGroup
 import com.example.undermap.ui.models.PopupData
 import com.example.undermap.ui.models.RouteState
 import kotlinx.coroutines.Job
@@ -27,8 +31,8 @@ import kotlinx.coroutines.launch
 
 class MapViewModel : ViewModel() {
 
-    private val _curtainState = mutableStateOf(Pair<Boolean, Boolean>(false, false))
-    val curtainState: MutableState<Pair<Boolean, Boolean>> = _curtainState
+    private val _curtainState = mutableStateOf<CurtainRequest>(CurtainRequest.Closed)
+    val curtainState: MutableState<CurtainRequest> = _curtainState
 
     private val _routeState = mutableStateOf(RouteState(-1, -1, null))
     val routeState: MutableState<RouteState> = _routeState
@@ -39,11 +43,30 @@ class MapViewModel : ViewModel() {
     private val _currentStation = mutableStateOf(CurrentStation(-1, true))
     val currentStation: MutableState<CurrentStation> = _currentStation
 
+    private val _alerts = MutableStateFlow<List<Alert>>(emptyList())
+    val alerts: StateFlow<List<Alert>> = _alerts.asStateFlow()
+
+    private val _alertsVisible = mutableStateOf(false)
+    val alertsVisible: MutableState<Boolean> = _alertsVisible
+
     private var trainUpdateJob: Job? = null
 
-    suspend fun updateNextTrainTime(){
-        val times = _popupData.value.activeStation?.id?.let { GetNextTrainsUseCase().getNextTrainTime(it) }
-        _popupData.value = PopupData(true, _popupData.value.numStations, _popupData.value.stations, _popupData.value.activeStation, times?.first?:-1, times?.second?:-1)
+    suspend fun updateNextTrainTime() {
+        val useCase = GetNextTrainsUseCase()
+        val times = _popupData.value.activeStation?.id?.let { id ->
+            useCase(id).getOrElse { e ->
+                Log.w("timesUpd", "failed to fetch times: ${e.message}")
+                null
+            }
+        }
+        _popupData.value = PopupData(
+            true,
+            _popupData.value.numStations,
+            _popupData.value.stations,
+            _popupData.value.activeStation,
+            times?.first ?: -1,
+            times?.second ?: -1
+        )
         Log.d("timesUpd", "updated times: ${times?.first} ${times?.second}")
     }
 
@@ -67,7 +90,7 @@ class MapViewModel : ViewModel() {
     }
 
     private fun startTrainUpdates() {
-        stopTrainUpdates() // на случай если попап переоткрылся для другой станции
+        stopTrainUpdates()
         trainUpdateJob = viewModelScope.launch {
             while (isActive) {
                 updateNextTrainTime()
@@ -81,19 +104,27 @@ class MapViewModel : ViewModel() {
         trainUpdateJob = null
     }
 
-    fun callRoute(s1: Int, s2: Int): MapRoute{
-        val route = FindRouteUseCase().findRoute(s1, s2)
-        val stations: MutableList<MapStation> = mutableListOf()
-        route?.first?.forEach { id ->
-            stations.add(MapGraphCache.mapGraph.stations[id]!!)
+    fun callRoute(s1: Int, s2: Int): MapRoute {
+        val result = FindRouteUseCase().findRoute(s1, s2)
+        val stationIds = result?.first ?: emptyList()
+        val stationIdSet = stationIds.toSet()
+
+        val stations = stationIds.mapNotNull { MapGraphCache.mapGraph.stations[it] }
+
+        val connections = MapGraphCache.mapGraph.connections.filter { con ->
+            con.from in stationIdSet && con.to in stationIdSet
         }
-        val conns: MutableList<MapConnection> = mutableListOf()
-        MapGraphCache.mapGraph.connections.forEach { con ->
-            if (route?.first?.contains(con.from)!! and route.first.contains(con.to)){
-                conns.add(con)
-            }
-        }
-        return MapRoute(stations, conns, route?.second?: 0)
+
+        val transits = stations.mapNotNull { it.transitGroup }
+            .distinct()
+            .mapNotNull { MapGraphCache.mapGraph.transitGroups[it] }
+
+        return MapRoute(
+            stations = stations,
+            transits = transits,
+            connections = connections,
+            timeMins = result?.second ?: 0
+        )
     }
 
     fun setRouteEnd(stationId: Int, isStart: Boolean){
@@ -117,32 +148,41 @@ class MapViewModel : ViewModel() {
                 break
             }
         }
-        _currentStation.value = CurrentStation(tappedStation?.id ?: -1, true)
+        _currentStation.value = CurrentStation(tappedStation?.id ?: -1, routeState.value.firstSelectedId == -1)
         callDialog(tappedStation)
     }
 
     fun setActiveStation(id: Int){
-        Log.w("swap", "setActiveStation: $id")
-        _currentStation.value = CurrentStation(id, true)
+        _currentStation.value = CurrentStation(id, routeState.value.firstSelectedId == -1)
         val newActiveStation = MapGraphCache.mapGraph.stations[id]
         _popupData.value.activeStation = newActiveStation
         viewModelScope.launch {
             updateNextTrainTime()
-                updateAlerts()
         }
     }
 
     suspend fun updateAlerts(){
-        ProcessAlertsUseCase().execute()
+        val result = ProcessAlertsUseCase()()
+        result.onSuccess { alerts ->
+            _alerts.value = alerts
+        }
+            .onFailure { e ->
+                e.printStackTrace()
+            }
     }
 
+    fun setAlertsVisible(isVisible: Boolean){
+        _alertsVisible.value = isVisible
+        if (isVisible) viewModelScope.launch {updateAlerts()}
+    }
+
+    /** Просит показать поисковую шторку для выбора конечной станции маршрута [isFirst]. */
     fun openCurtain(isFirst: Boolean) {
-        _curtainState.value = Pair(true, isFirst)
-        Log.d("VM", "curtain opened")
+        _curtainState.value = CurtainRequest.Open(isFirst)
     }
 
+    /** Просит скрыть шторку. Никаких "старых" значений isFirst больше не тащим — их просто нет у Closed. */
     fun closeCurtain() {
-        _curtainState.value = Pair(false, _curtainState.value.second)
-        Log.d("VM", "curtain closed")
+        _curtainState.value = CurtainRequest.Closed
     }
 }

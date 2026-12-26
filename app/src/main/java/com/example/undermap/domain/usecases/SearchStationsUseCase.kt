@@ -8,9 +8,10 @@ import com.example.undermap.ui.models.toSearchResult
 import kotlin.comparisons.compareBy
 
 class SearchStationsUseCase(
+) {
 
     private val stations: Map<Int, DataStation> = GraphCache.dataGraph.stationsById
-) {
+
     operator fun invoke(query: String): List<StationSearchResult> {
         val normalizedQuery = query.trim().lowercase()
         if (normalizedQuery.isEmpty()) return emptyList()

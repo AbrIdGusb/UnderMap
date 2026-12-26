@@ -16,11 +16,10 @@ import com.example.undermap.ui.models.MapDecorationDataCache.mapDecor
 
 class DecorReposImpl(
     private val manager: MapDecorManager = MapDecorManager(),
-    private val context: Context
 ) : DecorRepos {
 
-    override fun getDecorData(context: Context): MapDecor {
-        val mapData: MapDataDTO = manager.parse(context)
+    override fun getDecorData(jsonString: String): MapDecor {
+        val mapData: MapDataDTO = manager.parse(jsonString)
         val borders = mapData.borders
 
         return toMapDecor(

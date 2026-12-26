@@ -29,6 +29,7 @@ data class MapHitbox(
 
 data class MapStation(
     val id: Int,
+    val name: String,
     val lineNumber: Int,
     val x: Float,
     val y: Float,

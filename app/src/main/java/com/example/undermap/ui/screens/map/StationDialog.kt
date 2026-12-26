@@ -1,8 +1,8 @@
 package com.example.undermap.ui.screens.map
 
-import android.R.attr.maxHeight
 import android.annotation.SuppressLint
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.EaseInOutCubic
@@ -33,11 +33,14 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.undermap.ui.models.MapGraphCache
 import com.example.undermap.ui.models.MapStation
+import com.example.undermap.ui.reuse.StationCircleIcon
 import com.example.undermap.ui.theme.AppColors
 import com.example.undermap.ui.viewmodels.MapViewModel
 import com.example.undermap.R
@@ -93,6 +97,11 @@ fun StationDialog(
     val isShown = popupData.isActive
     val stations = popupData.stations
     val numStations = popupData.numStations
+
+    // перехватываем back только пока попап виден
+    BackHandler(enabled = isShown) {
+        onDismiss()
+    }
 
     AnimatedVisibility(
         visible = isShown,
@@ -218,7 +227,8 @@ private fun StationCard(
         Log.w("card", "popupCalled: ${station?.id}")
         Column(modifier = Modifier.fillMaxSize()) {
 
-            Column(
+            // Box нужен, чтобы крестик лежал оверлеем поверх шапки и не двигал layout
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
@@ -228,69 +238,87 @@ private fun StationCard(
                     }
                     .background(AppColors.current.shallowBackColor)
                     .height(128.dp)
-                    .padding(16.dp, 16.dp, 16.dp, 8.dp),
             ) {
-                Text(
-                    text = labelText,
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    color = AppColors.current.textLightColor)
-                Row(
-                    modifier = Modifier.padding(3.dp, 6.dp, 3.dp, 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .drawBehind {
-                                drawCircle(
-                                    color = lineColor,
-                                    radius = 7.dp.toPx(),
-                                    style = Stroke(width = 3.dp.toPx())
-                                )
-                            }
-                    )
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Text(
-                        text = lineName,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        color = AppColors.current.textWarmColor
-                    )
-                }
-                Row(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
+                        .padding(16.dp, 16.dp, 16.dp, 8.dp),
                 ) {
-                    Button(
-                        onClick = { viewModel.setRouteEnd(station?.id ?: -1, true); viewModel.callDialog(null)},
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp),
-                        shape = RoundedCornerShape(9.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AppColors.current.textLightColor,
-                            contentColor = AppColors.current.textDarkColor
-                        )
+                    Text(
+                        text = labelText,
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        color = AppColors.current.textLightColor,
+                        // место под крестик, чтобы длинное название не залезало под него
+                        modifier = Modifier.padding(end = 32.dp)
+                    )
+                    Row(
+                        modifier = Modifier.padding(3.dp, 6.dp, 3.dp, 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = "From Here", fontSize = 12.sp, fontWeight = MaterialTheme.typography.labelMedium.fontWeight)
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Button(
-                        onClick = { viewModel.setRouteEnd(station?.id ?: -1, false); viewModel.callDialog(null) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp),
-                        shape = RoundedCornerShape(9.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AppColors.current.textLightColor,
-                            contentColor = AppColors.current.textDarkColor
+                        StationCircleIcon(
+                            lineColor = lineColor,
+                            r = 7f,
+                            modifier = Modifier.size(12.dp)
                         )
-                    ) {
-                        Text(text = "To Here", fontSize = 12.sp, fontWeight = MaterialTheme.typography.labelMedium.fontWeight)
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Text(
+                            text = lineName,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = AppColors.current.textWarmColor
+                        )
                     }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                    ) {
+                        Button(
+                            onClick = { viewModel.setRouteEnd(station?.id ?: -1, true); viewModel.callDialog(null)},
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AppColors.current.textLightColor,
+                                contentColor = AppColors.current.textDarkColor
+                            )
+                        ) {
+                            Text(text = "From Here", fontSize = 12.sp, fontWeight = MaterialTheme.typography.labelMedium.fontWeight)
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Button(
+                            onClick = { viewModel.setRouteEnd(station?.id ?: -1, false); viewModel.callDialog(null) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AppColors.current.textLightColor,
+                                contentColor = AppColors.current.textDarkColor
+                            )
+                        ) {
+                            Text(text = "To Here", fontSize = 12.sp, fontWeight = MaterialTheme.typography.labelMedium.fontWeight)
+                        }
+                    }
+                }
+
+                // центр кнопки (6 + 20 = 26.dp сверху) совпадает с центром строки названия (16 + 10 = 26.dp)
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp, end = 6.dp)
+                        .size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = AppColors.current.textLightColor,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
 

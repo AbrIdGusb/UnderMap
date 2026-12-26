@@ -40,6 +40,7 @@ class GraphMapper {
         val stations = graphDTO.nodes.associate{ node ->
             node.id to MapStation(
                 id = node.id,
+                name = node.name,
                 lineNumber = node.lineNumber,
                 x = node.x,
                 y = node.y,
@@ -113,12 +114,12 @@ class GraphMapper {
                 codeL = node.codeL,
                 codeR = node.codeR,
                 lineNumber = node.lineNumber,
-                name = node.label.text
+                name = node.name
 
             )
         }
         val stationsName = graphDTO.nodes.associate { node ->
-            node.label.text to DataStation(
+            node.name to DataStation(
                 id = node.id,
                 codeL = node.codeL,
                 codeR = node.codeR,

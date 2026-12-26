@@ -1,6 +1,7 @@
 package com.example.undermap.data.repos
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import com.example.undermap.data.repos.mappers.GraphMapper
 import com.example.undermap.data.sources.local.MapManager
 import com.example.undermap.domain.models.DataGraph
@@ -10,15 +11,15 @@ import com.example.undermap.ui.models.MapGraph
 
 class GraphReposImpl: GraphRepos {
 
-    override fun getGraph(context: Context): Graph{
-        return GraphMapper().mapGraph(MapManager(context).getGraph())
+    override fun getGraph(db: SQLiteDatabase): Graph{
+        return GraphMapper().mapGraph(MapManager(db).getGraph())
     }
 
-    override fun getMapGraph(context: Context): MapGraph{
-        return GraphMapper().mapMapGraph(MapManager(context).getLines(), MapManager(context).getGraph())
+    override fun getMapGraph(db: SQLiteDatabase): MapGraph{
+        return GraphMapper().mapMapGraph(MapManager(db).getLines(), MapManager(db).getGraph())
     }
 
-    override fun getDataGraph(context: Context): DataGraph{
-        return GraphMapper().mapDataGraph(MapManager(context).getGraph())
+    override fun getDataGraph(db: SQLiteDatabase): DataGraph{
+        return GraphMapper().mapDataGraph(MapManager(db).getGraph())
     }
 }

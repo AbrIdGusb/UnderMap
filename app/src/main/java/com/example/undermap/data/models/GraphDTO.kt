@@ -16,6 +16,7 @@ data class Label(
 
 data class StationDTO(
     val lineNumber: Int,
+    val name: String,
     val id: Int,
     val x: Float,
     val y: Float,

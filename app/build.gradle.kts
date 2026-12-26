@@ -61,6 +61,10 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.haze)
+    implementation(libs.haze.materials)
+    implementation(libs.compose.material.icons.core)
+
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.core)

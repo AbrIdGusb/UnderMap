@@ -9,39 +9,16 @@ import com.example.undermap.data.models.StationDTO
 import com.example.undermap.data.models.TouchZone
 import java.io.File
 
-class MapManager(private val context: Context) {
-
-    private val dbReg: String = "mapData.db"
-    private val dbTwist: String = "mapDataTwisted.db"
-    private val db: String = dbTwist
-
-    private fun openDatabase(): SQLiteDatabase {
-        val dbFile = File(context.cacheDir, db)
-
-        if (!dbFile.exists()) {
-            context.assets.open("subway/$db").use { input ->
-                dbFile.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            }
-        }
-
-        return SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY)
-    }
+class MapManager(private val db: SQLiteDatabase) {
 
     fun getGraph(): GraphDTO {
-        val db = openDatabase()
-
         val stations = getStations(db)
         val connections = getConnections(db, stations)
 
-        db.close()
         return GraphDTO(nodes = stations, edges = connections)
     }
 
     fun getLines(): List<LineDTO> {
-        val db = openDatabase()
-
         val stations = getStations(db)
         val connections = getConnections(db, stations)
 
@@ -63,7 +40,7 @@ class MapManager(private val context: Context) {
             }
         }
 
-        db.close()
+
         return lines
     }
 
@@ -88,6 +65,7 @@ class MapManager(private val context: Context) {
                 result.add(
                     StationDTO(
                         id               = cursor.getInt(cursor.getColumnIndexOrThrow("id")),
+                        name             = cursor.getString(cursor.getColumnIndexOrThrow("name")),
                         lineNumber       = cursor.getInt(cursor.getColumnIndexOrThrow("lineNumber")),
                         x                = cursor.getFloat(cursor.getColumnIndexOrThrow("x")),
                         y                = cursor.getFloat(cursor.getColumnIndexOrThrow("y")),

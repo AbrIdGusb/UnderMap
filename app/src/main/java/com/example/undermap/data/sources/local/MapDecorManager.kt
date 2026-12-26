@@ -13,12 +13,9 @@ import org.json.JSONObject
 
 class MapDecorManager {
 
-    fun parse(context: Context): MapDataDTO {
-        val jsonString = context.assets.open("subway/decor.json").bufferedReader().use { it.readText() }
-        return parseMapData(JSONObject(jsonString))
-    }
 
-    private fun parseMapData(root: JSONObject): MapDataDTO {
+    fun parse(jsonString: String): MapDataDTO {
+        val root = JSONObject(jsonString)
         val bordersObj = root.getJSONObject("borders")
 
         val borders = Borders(

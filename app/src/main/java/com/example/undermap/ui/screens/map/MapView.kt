@@ -1,5 +1,6 @@
 package com.example.undermap.ui.screens.map
 
+import android.R
 import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
 import android.graphics.RuntimeShader
@@ -29,6 +30,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -66,12 +68,18 @@ import com.example.undermap.ui.models.MapDecor
 import com.example.undermap.ui.models.MapDecorationCache
 import kotlin.collections.associate
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
+import com.example.undermap.ui.models.MapGraphCache
+
+// Debug: рисовать хитбоксы станций красным (alpha 0.3)
+private const val SHOW_HITBOXES = false
 
 @SuppressLint("LocalContextResourcesRead")
 @Composable
 fun MetroMapScreen(
     graph: MapGraph,
     decor: MapDecor,
+    modifier: Modifier = Modifier,
     viewModel: MapViewModel = viewModel()
 ) {
 
@@ -82,6 +90,8 @@ fun MetroMapScreen(
 
     val backgroundColor: Color = AppColors.current.bkgColor
     val stationTextColor: Color = AppColors.current.textLightColor
+
+    val airportPainter = painterResource(id = com.example.undermap.R.drawable.airport)
 
     var scale by remember { mutableFloatStateOf(1f) }
     val contentSizePx = remember {Size(2050f, 3620f)}
@@ -439,7 +449,8 @@ fun MetroMapScreen(
         stationPaths: Map<Int, Path>,
         stationBrushes: Map<Int, Brush>,
         groupPaths: Map<Int, Path>,
-        groupBrushes: Map<Int, Brush>
+        groupBrushes: Map<Int, Brush>,
+        letter: String = "",
     ) {
         if (viewModel.currentStation.value.id == -1) { return }
 
@@ -457,7 +468,7 @@ fun MetroMapScreen(
 
             drawLabels(graph, mapOf(), mapOf(station.transitGroup to group), textLayouts, groupTextLayouts, stationTextColor)
         }
-        drawSpeechBubbleAt(Offset(station.x, station.y), bubbleTextLayouts, "A", graph.lines[station.lineNumber]?.color ?: Color.Transparent)
+        drawSpeechBubbleAt(Offset(station.x, station.y), bubbleTextLayouts, letter, graph.lines[station.lineNumber]?.color ?: Color.Transparent)
     }
 
     fun DrawScope.drawRoute(
@@ -527,6 +538,22 @@ fun MetroMapScreen(
         )
     }
 
+
+
+    // Debug: хитбоксы станций (красный, alpha 0.3)
+    fun DrawScope.drawHitboxes(graph: MapGraph) {
+
+        graph.stations.values.forEach { station ->
+            val hitboxColor = MapGraphCache.mapGraph.lines[station.lineNumber]?.color?.copy(alpha = 0.3f) ?: Color.Red
+            val hb = station.hitbox
+            drawRect(
+                color = hitboxColor,
+                topLeft = Offset(hb.x1, hb.y1) + Offset(station.x, station.y),
+                size = Size(hb.x2 - hb.x1, hb.y2 - hb.y1)
+            )
+        }
+    }
+
     fun DrawScope.drawMapDecor(
         cache: MapDecorationCache,
         landColor: Color,
@@ -577,8 +604,16 @@ fun MetroMapScreen(
                 )
             }
             val center = cache.airportCenters[id] ?: return@forEach
-            val radius = cache.airportRadii[id] ?: 10f
-            drawCircle(color = iconColor, radius = radius, center = center)
+            val radius = cache.airportRadii[id] ?: 50f
+
+            translate(left = center.x - radius, top = center.y - radius) {
+                with(airportPainter) {
+                    draw(
+                        size = Size(radius * 2, radius * 2),
+                        colorFilter = ColorFilter.tint(iconColor) // убрать, если нужны оригинальные цвета из xml
+                    )
+                }
+            }
         }
 
         // достопримечательности
@@ -645,128 +680,128 @@ fun MetroMapScreen(
         }
     }
 
-// 5. мясные шторы
+
     Canvas(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(backgroundColor)
             .pointerInput(Unit) {
 
-            // Виртуальная позиция для трекера скорости (чтобы избежать скачков при добавлении второго пальца)
-            var panAccumulation = Offset.Zero
+                // Виртуальная позиция для трекера скорости (чтобы избежать скачков при добавлении второго пальца)
+                var panAccumulation = Offset.Zero
 
-            fun turnMoveOn(event: PointerEvent, centroid: Offset){
-                val zoomChange = event.calculateZoom()
-                val panChange = event.calculatePan()
+                fun turnMoveOn(event: PointerEvent, centroid: Offset){
+                    val zoomChange = event.calculateZoom()
+                    val panChange = event.calculatePan()
 
-                val newScale = (scale * zoomChange).coerceIn(0.65f, 2f)
-                val scaleChange = newScale / scale
+                    val newScale = (scale * zoomChange).coerceIn(0.65f, 2f)
+                    val scaleChange = newScale / scale
 
-                val canvasCenter = Offset(size.width / 2f + 50f, size.height / 2f + 250f)
+                    val canvasCenter = Offset(size.width / 2f + 50f, size.height / 2f + 250f)
 
-                // Читаем текущее значение offset из Animatable
-                val currentOffset = Offset(offsetXAnimatable.value, offsetYAnimatable.value)
-                val focalPoint = centroid - canvasCenter - currentOffset
-                val newOffset = currentOffset - focalPoint * (scaleChange - 1f) + panChange
+                    // Читаем текущее значение offset из Animatable
+                    val currentOffset = Offset(offsetXAnimatable.value, offsetYAnimatable.value)
+                    val focalPoint = centroid - canvasCenter - currentOffset
+                    val newOffset = currentOffset - focalPoint * (scaleChange - 1f) + panChange
 
-                val contentWidth = contentSizePx.width * newScale
-                val contentHeight = contentSizePx.height * newScale
+                    val contentWidth = contentSizePx.width * newScale
+                    val contentHeight = contentSizePx.height * newScale
 
-                val maxX = (contentWidth - size.width).coerceAtLeast(0f) / 2f
-                val maxY = (contentHeight - size.height).coerceAtLeast(0f) / 2f
+                    val maxX = (contentWidth - size.width).coerceAtLeast(0f) / 2f
+                    val maxY = (contentHeight - size.height).coerceAtLeast(0f) / 2f
 
-                offsetXAnimatable.updateBounds(lowerBound = -maxX, upperBound = maxX)
-                offsetYAnimatable.updateBounds(lowerBound = -maxY, upperBound = maxY)
+                    offsetXAnimatable.updateBounds(lowerBound = -maxX, upperBound = maxX)
+                    offsetYAnimatable.updateBounds(lowerBound = -maxY, upperBound = maxY)
 
-                // 3. Мгновенно применяем новые координаты (без анимации)
-                coroutineScope.launch {
-                    offsetXAnimatable.snapTo(newOffset.x.coerceIn(-maxX, maxX))
-                }
-                coroutineScope.launch {
-                    offsetYAnimatable.snapTo(newOffset.y.coerceIn(-maxY, maxY))
-                }
-                scale = newScale
-
-                // 4. Записываем скорость
-                panAccumulation += panChange
-                velocityTracker.addPosition(
-                    timeMillis = event.changes.first().uptimeMillis,
-                    position = panAccumulation
-                )
-
-            }
-
-            fun turnFlingOn(){
-                val velocity = velocityTracker.calculateVelocity()
-                val velocityOffset = Offset(velocity.x, velocity.y)
-
-                // Пересчитываем финальные границы на основе текущего scale
-                val finalContentWidth = contentSizePx.width * scale
-                val finalContentHeight = contentSizePx.height * scale
-                val maxX = (finalContentWidth - size.width).coerceAtLeast(0f) / 2f
-                val maxY = (finalContentHeight - size.height).coerceAtLeast(0f) / 2f
-
-                offsetXAnimatable.updateBounds(lowerBound = -maxX, upperBound = maxX)
-                offsetYAnimatable.updateBounds(lowerBound = -maxY, upperBound = maxY)
-
-                val decay = exponentialDecay<Float>(
-                    frictionMultiplier = 1f,
-                    absVelocityThreshold = 50.0f
-                )
-
-                if (velocityOffset.getDistance() > minFlingVelocityPx) {
+                    // 3. Мгновенно применяем новые координаты (без анимации)
                     coroutineScope.launch {
-                        offsetXAnimatable.animateDecay(velocity.x, decay)
+                        offsetXAnimatable.snapTo(newOffset.x.coerceIn(-maxX, maxX))
                     }
                     coroutineScope.launch {
-                        offsetYAnimatable.animateDecay(velocity.y, decay)
+                        offsetYAnimatable.snapTo(newOffset.y.coerceIn(-maxY, maxY))
                     }
-                }
-            }
+                    scale = newScale
 
-            awaitEachGesture {
-                val touchSlop = 3f
-                val touchTime = 500
-                val firstDown = awaitFirstDown(requireUnconsumed = false)
-                var isTapCandidate = true
-                val startTime = firstDown.uptimeMillis
-
-                // Останавливаем текущую анимацию Fling, если пользователь снова коснулся экрана
-                coroutineScope.launch { offsetXAnimatable.stop(); offsetYAnimatable.stop() }
-                velocityTracker.resetTracking()
-
-                do {
-                    val event = awaitPointerEvent()
-                    val centroid = event.calculateCentroid()
-
-                    if (centroid != Offset.Unspecified) {
-                        val deltaMove = Offset(firstDown.position.x - centroid.x, firstDown.position.y - centroid.y)
-                        val currentTime = event.changes.first().uptimeMillis
-                        if (isTapCandidate && (deltaMove.getDistance() > touchSlop)) {
-                            isTapCandidate = false
-                            Log.i("tap", "not tapped")
-                        }
-                        if (isTapCandidate && (currentTime - startTime > touchTime)){
-                            isTapCandidate = false
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            Log.i("tap", "long tap")
-                        }
-                        if (!isTapCandidate){ turnMoveOn(event, centroid) }
-                    }
-
-                    event.changes.forEach { it.consume() }
-                } while (event.changes.any { it.pressed })
-
-                if (isTapCandidate){
-                    val touchDownOffset = Offset(
-                        (firstDown.position.x - (size.width / 2f + offsetXAnimatable.value + 50f))/scale,
-                        (firstDown.position.y - (size.height / 2f + offsetYAnimatable.value + 250f))/scale
+                    // 4. Записываем скорость
+                    panAccumulation += panChange
+                    velocityTracker.addPosition(
+                        timeMillis = event.changes.first().uptimeMillis,
+                        position = panAccumulation
                     )
-                    viewModel.handleTap(touchDownOffset.x, touchDownOffset.y)
+
                 }
-                else { turnFlingOn() }
+
+                fun turnFlingOn(){
+                    val velocity = velocityTracker.calculateVelocity()
+                    val velocityOffset = Offset(velocity.x, velocity.y)
+
+                    // Пересчитываем финальные границы на основе текущего scale
+                    val finalContentWidth = contentSizePx.width * scale
+                    val finalContentHeight = contentSizePx.height * scale
+                    val maxX = (finalContentWidth - size.width).coerceAtLeast(0f) / 2f
+                    val maxY = (finalContentHeight - size.height).coerceAtLeast(0f) / 2f
+
+                    offsetXAnimatable.updateBounds(lowerBound = -maxX, upperBound = maxX)
+                    offsetYAnimatable.updateBounds(lowerBound = -maxY, upperBound = maxY)
+
+                    val decay = exponentialDecay<Float>(
+                        frictionMultiplier = 1f,
+                        absVelocityThreshold = 50.0f
+                    )
+
+                    if (velocityOffset.getDistance() > minFlingVelocityPx) {
+                        coroutineScope.launch {
+                            offsetXAnimatable.animateDecay(velocity.x, decay)
+                        }
+                        coroutineScope.launch {
+                            offsetYAnimatable.animateDecay(velocity.y, decay)
+                        }
+                    }
+                }
+
+                awaitEachGesture {
+                    val touchSlop = 3f
+                    val touchTime = 500
+                    val firstDown = awaitFirstDown(requireUnconsumed = false)
+                    var isTapCandidate = true
+                    val startTime = firstDown.uptimeMillis
+
+                    // Останавливаем текущую анимацию Fling, если пользователь снова коснулся экрана
+                    coroutineScope.launch { offsetXAnimatable.stop(); offsetYAnimatable.stop() }
+                    velocityTracker.resetTracking()
+
+                    do {
+                        val event = awaitPointerEvent()
+                        val centroid = event.calculateCentroid()
+
+                        if (centroid != Offset.Unspecified) {
+                            val deltaMove = Offset(firstDown.position.x - centroid.x, firstDown.position.y - centroid.y)
+                            val currentTime = event.changes.first().uptimeMillis
+                            if (isTapCandidate && (deltaMove.getDistance() > touchSlop)) {
+                                isTapCandidate = false
+                                Log.i("tap", "not tapped")
+                            }
+                            if (isTapCandidate && (currentTime - startTime > touchTime)){
+                                isTapCandidate = false
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                Log.i("tap", "long tap")
+                            }
+                            if (!isTapCandidate){ turnMoveOn(event, centroid) }
+                        }
+
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+
+                    if (isTapCandidate){
+                        val touchDownOffset = Offset(
+                            (firstDown.position.x - (size.width / 2f + offsetXAnimatable.value + 50f))/scale,
+                            (firstDown.position.y - (size.height / 2f + offsetYAnimatable.value + 250f))/scale
+                        )
+                        viewModel.handleTap(touchDownOffset.x, touchDownOffset.y)
+                    }
+                    else { turnFlingOn() }
+                }
             }
-        }
     ) {
         withTransform({
             translate(
@@ -788,7 +823,8 @@ fun MetroMapScreen(
             drawTransitGroups(graph, null, groupPaths, groupBrushes, backgroundColor)
             drawLabels(graph, null, null, textLayouts, groupTextLayouts, stationTextColor)
             drawDim(dimAlpha, size.width+50f, size.height+250f)
-            drawCurrent(graph, stationPaths, stationBrushes, groupPaths, groupBrushes)
+            val letterToDraw = if (viewModel.currentStation.value.isFirst) "A" else "B"
+            drawCurrent(graph, stationPaths, stationBrushes, groupPaths, groupBrushes, letterToDraw)
 
             if (routeStations.isNotEmpty()) {
                 drawRoute(routeStations, routeConnections, graph, stationPaths, stationBrushes, groupPaths, groupBrushes)
@@ -799,6 +835,10 @@ fun MetroMapScreen(
                 firstSelectedId = viewModel.routeState.value.firstSelectedId,
                 secondSelectedId = viewModel.routeState.value.secondSelectedId
             )
+
+            if (SHOW_HITBOXES) {
+                drawHitboxes(graph)
+            }
         }
     }
 }

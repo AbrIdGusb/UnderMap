@@ -13,17 +13,9 @@ import kotlinx.coroutines.withContext
 
 class StationHistoryReposImpl(
     private val historyManager: SearchHistoryManager,
-    private val externalScope: CoroutineScope
 ) : StationHistoryRepos {
-
     private val _frequentStations = MutableStateFlow<List<Int>>(emptyList())
     override val frequentStations: StateFlow<List<Int>> = _frequentStations.asStateFlow()
-
-    init {
-        externalScope.launch(Dispatchers.IO) {
-            _frequentStations.value = historyManager.getFrequentStations(limit = 10)
-        }
-    }
 
     override suspend fun trackStationSearch(stationId: Int): List<Int> {
         withContext(Dispatchers.IO) {
@@ -37,23 +29,15 @@ class StationHistoryReposImpl(
 
 
 class RouteHistoryReposImpl(
-    private val historyManager: SearchHistoryManager,
-    private val externalScope: CoroutineScope
+    private val historyManager: SearchHistoryManager
 ) : RouteHistoryRepos {
-
     private val _frequentRoutes = MutableStateFlow<List<Pair<Int, Int>>>(emptyList())
-    override val frequentRoutes: StateFlow<List<Pair<Int, Int>>> = _frequentRoutes.asStateFlow()
+    override val frequentRoutes = _frequentRoutes.asStateFlow()
 
-    init {
-        externalScope.launch(Dispatchers.IO) {
-            _frequentRoutes.value = historyManager.getFrequentRoutes(limit = 4)
-        }
-    }
-
-    override suspend fun trackRouteBuilt(fromStationId: Int, toStationId: Int) {
+    override suspend fun trackRouteBuilt(fromStationId: Int, toStationId: Int) =
         withContext(Dispatchers.IO) {
-            if (fromStationId != -1 && toStationId != -1) historyManager.trackRouteBuilt(fromStationId, toStationId, maxHistorySize = 100)
+            if (fromStationId != -1 && toStationId != -1)
+                historyManager.trackRouteBuilt(fromStationId, toStationId, maxHistorySize = 100)
             _frequentRoutes.value = historyManager.getFrequentRoutes(limit = 4)
         }
-    }
 }

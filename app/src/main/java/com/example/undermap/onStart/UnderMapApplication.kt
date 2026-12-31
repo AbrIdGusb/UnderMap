@@ -2,6 +2,8 @@ package com.example.undermap.onStart
 
 import android.app.Application
 import android.database.sqlite.SQLiteDatabase
+import com.example.undermap.data.repos.RouteHistoryReposImpl
+import com.example.undermap.data.repos.StationHistoryReposImpl
 import com.example.undermap.data.sources.local.SearchHistoryManager
 import com.example.undermap.domain.models.GraphCache
 import com.example.undermap.domain.usecases.SearchHistoryUseCase
@@ -23,7 +25,12 @@ class UnderMapApplication : Application() {
         MapGraphCache.load(db)
         MapDecorationDataCache.load(jsonString)
 
-        searchHistoryUseCase = SearchHistoryUseCase(SearchHistoryManager(db))
+        val historyManager = SearchHistoryManager(db)
+
+        searchHistoryUseCase = SearchHistoryUseCase(
+            StationHistoryReposImpl(historyManager),
+            RouteHistoryReposImpl(historyManager)
+        )
     }
 
     fun openDatabase(

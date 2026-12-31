@@ -43,7 +43,7 @@ class SearchViewModel(
 
     init {
         viewModelScope.launch {
-            _recents.value = searchHistoryUseCase.syncSearchHistory(this)
+            _recents.value = searchHistoryUseCase.syncSearchHistory()
         }
     }
 
@@ -52,7 +52,7 @@ class SearchViewModel(
 
     init {
         viewModelScope.launch {
-            _favRoutes.value = searchHistoryUseCase.syncFavRoutes(this)
+            _favRoutes.value = searchHistoryUseCase.syncFavRoutes()
         }
     }
 
@@ -81,14 +81,14 @@ class SearchViewModel(
 
     fun updateRecents(stationId: Int) {
         viewModelScope.launch {
-            _recents.value = searchHistoryUseCase.syncSearchHistory(this, stationId)
+            _recents.value = searchHistoryUseCase.syncSearchHistory(stationId)
         }
         close()
     }
 
     fun updateRoutes(startId: Int, endId: Int) {
         viewModelScope.launch {
-            _favRoutes.value = searchHistoryUseCase.syncFavRoutes(this, Pair(startId, endId))
+            _favRoutes.value = searchHistoryUseCase.syncFavRoutes(Pair(startId, endId))
         }
         close()
     }

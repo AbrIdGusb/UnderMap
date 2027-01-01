@@ -44,7 +44,10 @@ fun App() {
     val searchViewModel: SearchViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
-                SearchViewModel(app.container.searchHistoryUseCase)
+                SearchViewModel(
+                    app.container.searchHistoryUseCase,
+                    app.container.searchStationsUseCase
+                )
             }
         }
     )

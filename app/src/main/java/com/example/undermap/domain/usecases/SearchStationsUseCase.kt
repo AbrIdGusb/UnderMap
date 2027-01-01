@@ -2,8 +2,6 @@ package com.example.undermap.domain.usecases
 
 import com.example.undermap.domain.models.DataStation
 import com.example.undermap.domain.models.GraphCache
-import com.example.undermap.ui.models.StationSearchResult
-import com.example.undermap.ui.models.toSearchResult
 import kotlin.comparisons.compareBy
 
 class SearchStationsUseCase(
@@ -11,7 +9,7 @@ class SearchStationsUseCase(
 
     private val stations: Map<Int, DataStation> = GraphCache.dataGraph.stationsById
 
-    operator fun invoke(query: String): List<StationSearchResult> {
+    operator fun invoke(query: String): List<DataStation> {
         val normalizedQuery = query.trim().lowercase()
         if (normalizedQuery.isEmpty()) return emptyList()
 
@@ -23,6 +21,6 @@ class SearchStationsUseCase(
                     { station -> station.name },
                 ),
             )
-            .map { it.toSearchResult() } // <-- маппинг на выходе UseCase
+            .map { it } // <-- маппинг на выходе UseCase
     }
 }

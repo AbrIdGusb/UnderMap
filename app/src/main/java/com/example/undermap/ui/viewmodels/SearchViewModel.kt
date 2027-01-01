@@ -1,33 +1,25 @@
 package com.example.undermap.ui.viewmodels
 
-import android.app.Application
-import android.util.Log
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.undermap.data.sources.local.SearchHistoryManager
+import com.example.undermap.domain.models.DataStation
 import com.example.undermap.domain.usecases.SearchHistoryUseCase
 import com.example.undermap.domain.usecases.SearchStationsUseCase
-import com.example.undermap.ui.models.MapStation
 import com.example.undermap.ui.models.StationSearchResult
+import com.example.undermap.ui.models.toSearchResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlin.collections.emptyList
-
-// ===== SearchViewModel =====
 
 // ===== SearchViewModel =====
 
 class SearchViewModel(
     private val searchHistoryUseCase: SearchHistoryUseCase,
+    private val searchStationsUseCase: SearchStationsUseCase
 ) : ViewModel() {
-
-    private val searchStationsUseCase: SearchStationsUseCase = SearchStationsUseCase()
 
     private val _runningSearch = MutableStateFlow(false)
     val runningSearch: StateFlow<Boolean> = _runningSearch.asStateFlow()
@@ -43,7 +35,7 @@ class SearchViewModel(
 
     init {
         viewModelScope.launch {
-            _recents.value = searchHistoryUseCase.syncSearchHistory()
+            _recents.value = searchHistoryUseCase.syncSearchHistory().toSearchResults()
         }
     }
 
@@ -52,7 +44,7 @@ class SearchViewModel(
 
     init {
         viewModelScope.launch {
-            _favRoutes.value = searchHistoryUseCase.syncFavRoutes()
+            _favRoutes.value = searchHistoryUseCase.syncFavRoutes().toRouteResults()
         }
     }
 
@@ -75,20 +67,20 @@ class SearchViewModel(
 
         searchJob = viewModelScope.launch {
             delay(150)
-            _results.value = searchStationsUseCase(newQuery)
+            _results.value = searchStationsUseCase(newQuery).toSearchResults()
         }
     }
 
     fun updateRecents(stationId: Int) {
         viewModelScope.launch {
-            _recents.value = searchHistoryUseCase.syncSearchHistory(stationId)
+            _recents.value = searchHistoryUseCase.syncSearchHistory(stationId).toSearchResults()
         }
         close()
     }
 
     fun updateRoutes(startId: Int, endId: Int) {
         viewModelScope.launch {
-            _favRoutes.value = searchHistoryUseCase.syncFavRoutes(Pair(startId, endId))
+            _favRoutes.value = searchHistoryUseCase.syncFavRoutes(Pair(startId, endId)).toRouteResults()
         }
         close()
     }
@@ -97,5 +89,11 @@ class SearchViewModel(
         if (!query.isEmpty() || !_runningSearch.value) _runningSearch.value = true
         if (query.isEmpty()) onSearchEnd()
     }
-    fun onSearchEnd(){ _runningSearch.value = false }
+
+    fun onSearchEnd() { _runningSearch.value = false }
+
+    private fun List<DataStation>.toSearchResults() = map { it.toSearchResult() }
+
+    private fun List<Pair<DataStation, DataStation>>.toRouteResults() =
+        map { (from, to) -> from.toSearchResult() to to.toSearchResult() }
 }

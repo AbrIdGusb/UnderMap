@@ -6,12 +6,14 @@ import com.example.undermap.data.repos.AlertReposImpl
 import com.example.undermap.data.repos.GraphReposImpl
 import com.example.undermap.domain.models.Alert
 import com.example.undermap.domain.models.GraphCache
+import com.example.undermap.domain.repos.AlertsRepos
 
-class ProcessAlertsUseCase {
+class ProcessAlertsUseCase(
+    val repos: AlertsRepos
+) {
 
     suspend operator fun invoke(): Result<List<Alert>> {
         return runCatching {
-            val repos = AlertReposImpl()
             val alerts = repos.getAlerts(GraphCache.dataGraph)
             alerts.forEach { Log.w("Alert", it.toString()) }
 

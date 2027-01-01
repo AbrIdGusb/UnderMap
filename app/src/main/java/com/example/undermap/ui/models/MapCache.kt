@@ -8,13 +8,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.dp
 import com.example.undermap.data.repos.DecorReposImpl
 import com.example.undermap.data.repos.GraphReposImpl
+import com.example.undermap.domain.models.Graph
+import com.example.undermap.domain.repos.GraphRepos
 import android.graphics.Color as AndroidColor
 
 object MapGraphCache {
     lateinit var mapGraph: MapGraph
 
-    fun load(db: SQLiteDatabase) {
-        mapGraph = GraphReposImpl().getMapGraph(db)
+    fun load(repos: GraphRepos) {
+        mapGraph = repos.getMapGraph()
     }
 }
 

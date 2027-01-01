@@ -8,9 +8,9 @@ import com.example.undermap.ui.models.MapGraph
 
 interface GraphRepos {
 
-    fun getGraph(db: SQLiteDatabase): Graph
+    fun getGraph(): Graph
 
-    fun getMapGraph(db: SQLiteDatabase): MapGraph
+    fun getMapGraph(): MapGraph
 
-    fun getDataGraph(db: SQLiteDatabase): DataGraph
+    fun getDataGraph(): DataGraph
 }

@@ -29,7 +29,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-class MapViewModel : ViewModel() {
+class MapViewModel(
+    private val findRouteUseCase: FindRouteUseCase,
+    private val getNextTrainsUseCase: GetNextTrainsUseCase,
+    private val processAlertsUseCase: ProcessAlertsUseCase,
+    ) : ViewModel() {
 
     private val _curtainState = mutableStateOf<CurtainRequest>(CurtainRequest.Closed)
     val curtainState: MutableState<CurtainRequest> = _curtainState
@@ -52,9 +56,8 @@ class MapViewModel : ViewModel() {
     private var trainUpdateJob: Job? = null
 
     suspend fun updateNextTrainTime() {
-        val useCase = GetNextTrainsUseCase()
         val times = _popupData.value.activeStation?.id?.let { id ->
-            useCase(id).getOrElse { e ->
+            getNextTrainsUseCase(id).getOrElse { e ->
                 Log.w("timesUpd", "failed to fetch times: ${e.message}")
                 null
             }
@@ -105,7 +108,7 @@ class MapViewModel : ViewModel() {
     }
 
     fun callRoute(s1: Int, s2: Int): MapRoute {
-        val result = FindRouteUseCase().findRoute(s1, s2)
+        val result = findRouteUseCase.findRoute(s1, s2)
         val stationIds = result?.first ?: emptyList()
         val stationIdSet = stationIds.toSet()
 
@@ -162,7 +165,7 @@ class MapViewModel : ViewModel() {
     }
 
     suspend fun updateAlerts(){
-        val result = ProcessAlertsUseCase()()
+        val result = processAlertsUseCase()
         result.onSuccess { alerts ->
             _alerts.value = alerts
         }

@@ -44,11 +44,21 @@ fun App() {
     val searchViewModel: SearchViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
-                SearchViewModel(app.searchHistoryUseCase)
+                SearchViewModel(app.container.searchHistoryUseCase)
             }
         }
     )
-    val mapViewModel: MapViewModel = viewModel()
+    val mapViewModel: MapViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                MapViewModel(
+                    app.container.findRouteUseCase,
+                    app.container.getNextTrainsUseCase,
+                    app.container.processAlertsUseCase
+                )
+            }
+        }
+    )
 
     AppTheme {
         Box(modifier = Modifier.fillMaxSize()) {

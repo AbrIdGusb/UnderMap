@@ -5,15 +5,16 @@ import android.database.sqlite.SQLiteDatabase
 import com.example.undermap.data.repos.AlertReposImpl
 import com.example.undermap.data.repos.GraphReposImpl
 import com.example.undermap.domain.repos.AlertsRepos
+import com.example.undermap.domain.repos.GraphRepos
 import java.util.Collections.emptyList
 
 object GraphCache {
     var graph: Graph = Graph(emptyList())
     var dataGraph: DataGraph = DataGraph(emptyMap(), emptyMap())
 
-    fun load(db: SQLiteDatabase){
-        graph = GraphReposImpl().getGraph(db)
-        dataGraph = GraphReposImpl().getDataGraph(db)
+    fun load(repos: GraphRepos){
+        graph = repos.getGraph()
+        dataGraph = repos.getDataGraph()
     }
 }
 

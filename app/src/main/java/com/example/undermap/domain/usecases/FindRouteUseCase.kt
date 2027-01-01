@@ -2,7 +2,6 @@ package com.example.undermap.domain.usecases
 
 import com.example.undermap.domain.algs.dijkstra
 import com.example.undermap.domain.models.GraphCache
-import com.example.undermap.domain.models.Route
 
 class FindRouteUseCase {
 

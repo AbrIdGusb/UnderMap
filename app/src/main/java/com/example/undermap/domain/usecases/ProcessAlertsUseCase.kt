@@ -1,9 +1,6 @@
 package com.example.undermap.domain.usecases
 
-import android.content.Context
 import android.util.Log
-import com.example.undermap.data.repos.AlertReposImpl
-import com.example.undermap.data.repos.GraphReposImpl
 import com.example.undermap.domain.models.Alert
 import com.example.undermap.domain.models.GraphCache
 import com.example.undermap.domain.repos.AlertsRepos

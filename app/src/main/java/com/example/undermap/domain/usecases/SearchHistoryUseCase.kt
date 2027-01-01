@@ -1,15 +1,11 @@
 package com.example.undermap.domain.usecases
 
-import com.example.undermap.data.repos.RouteHistoryReposImpl
-import com.example.undermap.data.repos.StationHistoryReposImpl
-import com.example.undermap.data.sources.local.SearchHistoryManager
 import com.example.undermap.domain.models.DataStation
 import com.example.undermap.domain.models.GraphCache
 import com.example.undermap.domain.repos.RouteHistoryRepos
 import com.example.undermap.domain.repos.StationHistoryRepos
 import com.example.undermap.ui.models.StationSearchResult
 import com.example.undermap.ui.models.toSearchResult
-import kotlinx.coroutines.CoroutineScope
 
 class SearchHistoryUseCase(
     private val stationRepos: StationHistoryRepos,

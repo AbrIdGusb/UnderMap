@@ -1,6 +1,5 @@
 package com.example.undermap.domain.usecases
 
-import com.example.undermap.domain.models.DataGraph
 import com.example.undermap.domain.models.DataStation
 import com.example.undermap.domain.models.GraphCache
 import com.example.undermap.ui.models.StationSearchResult
